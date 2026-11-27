@@ -1,0 +1,593 @@
+"use strict";
+
+let statusData = {};
+let history = [];
+let providerData = {};
+let notices = [];
+
+const $ = id => document.getElementById(id);
+
+const labels = {
+    operational: "정상",
+    degraded: "성능 저하",
+    down: "접속 장애",
+    unknown: "미확인",
+    none: "정상",
+    minor: "일부 장애",
+    major: "주요 장애",
+    critical: "심각한 장애",
+    up: "정상",
+    hasissues: "서비스 이상",
+    undermaintenance: "점검 중",
+    under_maintenance: "점검 중",
+    scheduled: "점검 예정",
+    in_progress: "점검 중",
+    investigating: "조사 중",
+    identified: "원인 확인",
+    monitoring: "복구 확인 중",
+    resolved: "복구 완료",
+    completed: "완료",
+    ended: "공식 활성 공지 종료"
+};
+
+const dateKey = date =>
+    new Intl.DateTimeFormat("en-CA", {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit"
+    }).format(new Date(date));
+
+function escapeHTML(value) {
+    const el = document.createElement("div");
+    el.textContent = String(value ?? "");
+    return el.innerHTML;
+}
+
+function formatDate(value) {
+    if (!value) return "-";
+
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+
+    return date.toLocaleString("ko-KR", {
+        timeZone: "Asia/Seoul",
+        hour12: false
+    });
+}
+
+function formatMs(value) {
+    if (value === null || value === undefined) return "-";
+    return value >= 1000
+        ? (value / 1000).toFixed(2) + " s"
+        : Math.round(value) + " ms";
+}
+
+function stale(value) {
+    if (!value) return true;
+
+    const age = Date.now() - new Date(value).getTime();
+
+    return !Number.isFinite(age) || age > 20 * 60 * 1000;
+}
+
+async function loadJSON(path, fallback) {
+    try {
+        const response = await fetch(path, {
+            cache: "no-store"
+        });
+
+        if (!response.ok) throw new Error(response.status);
+
+        return await response.json();
+    } catch (error) {
+        console.error(path, error);
+        return fallback;
+    }
+}
+
+function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+
+    $("theme-toggle").textContent =
+        theme === "dark" ? "라이트 모드" : "다크 모드";
+
+    drawChart();
+}
+
+function calculateMetrics(id, hours) {
+    const cutoff = Date.now() - hours * 3600000;
+
+    const samples = history
+        .filter(item => new Date(item.time).getTime() >= cutoff)
+        .map(item => item.services?.[id])
+        .filter(item => item && item.status !== "unknown");
+
+    if (!samples.length) {
+        return {
+            uptime: null,
+            avg: null,
+            max: null,
+            count: 0
+        };
+    }
+
+    const available = samples.filter(
+        item => item.status !== "down"
+    );
+
+    const times = available
+        .map(item => item.ms)
+        .filter(Number.isFinite);
+
+    return {
+        uptime: available.length / samples.length * 100,
+        avg: times.length
+            ? times.reduce((a, b) => a + b, 0) / times.length
+            : null,
+        max: times.length ? Math.max(...times) : null,
+        count: samples.length
+    };
+}
+
+function dailyStatus(id) {
+    const days = new Map();
+
+    for (const record of history) {
+        const value = record.services?.[id];
+
+        if (!value || value.status === "unknown") continue;
+
+        const key = dateKey(record.time);
+        const old = days.get(key) || {
+            total: 0, down: 0, slow: 0
+        };
+
+        old.total++;
+
+        if (value.status === "down") old.down++;
+        if (value.status === "degraded") old.slow++;
+
+        days.set(key, old);
+    }
+
+    return Array.from({ length: 90 }, (_, i) => {
+        const date = new Date(
+            Date.now() - (89 - i) * 86400000
+        );
+
+        const key = dateKey(date);
+        const day = days.get(key);
+
+        let state = "unknown";
+        let detail = "측정 기록 없음";
+
+        if (day) {
+            state = day.down
+                ? "down"
+                : day.slow
+                    ? "degraded"
+                    : "operational";
+
+            detail = (
+                (day.total - day.down) / day.total * 100
+            ).toFixed(2) + "%";
+        }
+
+        return `
+            <span class="uptime-day ${state}"
+                title="${escapeHTML(key + ": " + detail)}">
+            </span>`;
+    }).join("");
+}
+
+function renderServices() {
+    const services = statusData.services || [];
+
+    const expired = stale(statusData.updated_at);
+
+    $("last-updated").textContent =
+        "마지막 측정: " +
+        formatDate(statusData.updated_at) +
+        (expired ? " · 최신 데이터 미확인" : "");
+
+    if (!services.length) {
+        $("services").innerHTML =
+            '<div class="empty">측정 기록이 없습니다.</div>';
+
+        renderOverall([]);
+        return;
+    }
+
+    const states = [];
+
+    $("services").innerHTML = services.map(s => {
+        const state = expired ? "unknown" : s.status;
+
+        states.push(state);
+
+        const m = calculateMetrics(s.id, 2160);
+        const recent = calculateMetrics(s.id, 24);
+
+        const uptime = m.uptime === null
+            ? "-"
+            : m.uptime.toFixed(2) + "%";
+
+        return `
+            <div class="service">
+                <div class="service-top">
+                    <div>
+                        <div class="service-name">
+                            ${escapeHTML(s.name)}
+                        </div>
+                        <div class="service-url">
+                            ${escapeHTML(s.url.split("/")[2])}
+                        </div>
+                    </div>
+                    <span class="state ${escapeHTML(state)}">
+                        ${escapeHTML(labels[state] || state)}
+                    </span>
+                </div>
+
+                <div class="uptime-bar">
+                    ${dailyStatus(s.id)}
+                </div>
+
+                <div class="uptime-labels">
+                    <span>90일 전</span>
+                    <span>가동률 ${uptime}</span>
+                    <span>오늘</span>
+                </div>
+
+                <div class="metrics">
+                    <span>현재
+                        <strong>
+                            ${expired ? "-" : formatMs(s.response_ms)}
+                        </strong>
+                    </span>
+                    <span>24시간 평균
+                        <strong>${formatMs(recent.avg)}</strong>
+                    </span>
+                    <span>24시간 최대
+                        <strong>${formatMs(recent.max)}</strong>
+                    </span>
+                    <span>HTTP
+                        <strong>${expired ? "-" : s.http_code ?? "-"}</strong>
+                    </span>
+                </div>
+            </div>`;
+    }).join("");
+
+    renderOverall(states);
+}
+
+function renderOverall(states) {
+    let state = "unknown";
+    let title = "측정 대기 중";
+    let description = "최신 운영 상태를 확인할 수 없습니다.";
+
+    if (states.includes("down")) {
+        state = states.every(s => s === "down")
+            ? "down" : "degraded";
+
+        title = state === "down"
+            ? "서비스 접속 장애"
+            : "일부 서비스 접속 장애";
+
+        description = "일부 또는 전체 서비스에서 접속 오류가 감지됐습니다.";
+
+    } else if (states.includes("degraded")) {
+        state = "degraded";
+        title = "일부 서비스 성능 저하";
+        description = "평소보다 긴 응답 시간이 감지됐습니다.";
+
+    } else if (states.length && states.every(s => s === "operational")) {
+        state = "operational";
+        title = "모든 서비스 정상 운영 중";
+        description = "최근 외부 측정에서 모든 서비스가 정상 응답했습니다.";
+    }
+
+    $("overall").className = "overall " + state;
+    $("overall-title").textContent = title;
+    $("overall-description").textContent = description;
+}
+
+function safeLink(value) {
+    try {
+        const url = new URL(value);
+        if (url.protocol === "https:") return url.href;
+    } catch {}
+
+    return null;
+}
+
+function renderProviders() {
+    const items = providerData.providers || [];
+
+    $("providers").innerHTML = items.length
+        ? items.map(p => {
+            const url = safeLink(p.url);
+
+            const state = stale(p.updated_at)
+                ? "unknown"
+                : p.status;
+
+            const cls = ["none", "up", "operational"].includes(state)
+                ? "operational"
+                : state === "unknown"
+                    ? "unknown" : "degraded";
+
+            return `
+                <div class="item">
+                    <div class="item-top">
+                        <span class="item-title">
+                            ${url
+                                ? `<a href="${escapeHTML(url)}"
+                                    target="_blank" rel="noopener">
+                                    ${escapeHTML(p.name)}</a>`
+                                : escapeHTML(p.name)}
+                        </span>
+                        <span class="state ${cls}">
+                            ${escapeHTML(labels[state] || state)}
+                        </span>
+                    </div>
+                    <div class="item-meta">
+                        ${escapeHTML(p.description)}
+                    </div>
+                </div>`;
+        }).join("")
+        : '<div class="empty">공식 상태 정보 수집 대기 중</div>';
+}
+
+function renderItems(id, items, empty) {
+    $(id).innerHTML = items.length
+        ? items.map(item => {
+            const url = safeLink(item.url);
+            const start = formatDate(item.start);
+            const end = item.end
+                ? " ~ " + formatDate(item.end) : "";
+
+            return `
+                <div class="item">
+                    <div class="item-top">
+                        <span class="item-title">
+                            ${escapeHTML(item.title)}
+                        </span>
+                        <span class="state">
+                            ${escapeHTML(
+                                labels[item.status] || item.status || ""
+                            )}
+                        </span>
+                    </div>
+                    <div class="item-meta">
+                        ${escapeHTML(item.provider || "제이위키")}
+                        · ${escapeHTML(start + end)}
+                    </div>
+                    <div class="item-message">
+                        ${escapeHTML(item.message || "")}
+                    </div>
+                    ${url ? `
+                        <p><a href="${escapeHTML(url)}"
+                            target="_blank" rel="noopener">
+                            공식 공지 보기</a></p>` : ""}
+                </div>`;
+        }).join("")
+        : `<div class="empty">${escapeHTML(empty)}</div>`;
+}
+
+function renderNotices() {
+    const finished = new Set([
+        "resolved", "completed", "ended", "cancelled", "canceled"
+    ]);
+
+    const active = notices.filter(
+        n => !finished.has(n.status)
+    );
+
+    const past = notices.filter(
+        n => finished.has(n.status)
+    );
+
+    const providerFresh = !stale(providerData.updated_at);
+
+    renderItems(
+        "maintenance",
+        [
+            ...(providerFresh ? providerData.maintenance || [] : []),
+            ...active.filter(n => n.type === "maintenance")
+        ],
+        providerFresh
+            ? "수집된 예정 및 진행 중인 점검이 없습니다."
+            : "공식 점검 정보 미확인"
+    );
+
+    renderItems(
+        "incidents",
+        [
+            ...(providerFresh ? providerData.incidents || [] : []),
+            ...active.filter(n => n.type !== "maintenance")
+        ],
+        providerFresh
+            ? "수집된 활성 장애 및 공지가 없습니다."
+            : "공식 장애 정보 미확인"
+    );
+
+    renderItems(
+        "past-incidents",
+        [...past, ...(providerData.archive || [])]
+            .sort((a, b) =>
+                new Date(b.start || b.archived_at || 0) -
+                new Date(a.start || a.archived_at || 0)
+            ),
+        "등록된 과거 장애 및 점검 이력이 없습니다."
+    );
+}
+
+function drawChart() {
+    const canvas = $("response-chart");
+
+    if (!canvas) return;
+
+    const ctx = canvas.getContext("2d");
+    const w = canvas.clientWidth;
+    const h = 280;
+
+    if (!w) return;
+
+    const dpr = window.devicePixelRatio || 1;
+
+    canvas.width = w * dpr;
+    canvas.height = h * dpr;
+
+    ctx.scale(dpr, dpr);
+
+    const css = getComputedStyle(document.documentElement);
+
+    const color = css.getPropertyValue("--muted").trim();
+    const border = css.getPropertyValue("--border").trim();
+
+    const hours = Number($("chart-period").value || 24);
+    const end = Date.now();
+    const start = end - hours * 3600000;
+
+    const series = [
+        { id: "cloudflare", color: "#f48120" },
+        { id: "gcore", color: "#4285d4" }
+    ];
+
+    const records = history.filter(
+        row => new Date(row.time).getTime() >= start
+    );
+
+    const points = records.flatMap(row =>
+        series.map(s => {
+            const v = row.services?.[s.id];
+            return v && ["operational", "degraded"].includes(v.status)
+                ? v.ms : null;
+        })
+    ).filter(Number.isFinite);
+
+    ctx.font = "11px system-ui";
+    ctx.fillStyle = color;
+
+    if (!points.length) {
+        ctx.textAlign = "center";
+        ctx.fillText("측정 기록 없음", w / 2, h / 2);
+        return;
+    }
+
+    const max = Math.max(500, ...points) * 1.1;
+
+    const left = 62;
+    const right = w - 12;
+    const top = 20;
+    const bottom = h - 30;
+
+    ctx.textAlign = "right";
+
+    for (let i = 0; i <= 5; i++) {
+        const y = bottom - i / 5 * (bottom - top);
+
+        ctx.strokeStyle = border;
+        ctx.beginPath();
+        ctx.moveTo(left, y);
+        ctx.lineTo(right, y);
+        ctx.stroke();
+
+        ctx.fillText(formatMs(max * i / 5), left - 6, y + 4);
+    }
+
+    ctx.textAlign = "center";
+
+    for (let i = 0; i <= 4; i++) {
+        const time = start + i / 4 * (end - start);
+        const x = left + i / 4 * (right - left);
+
+        const label = new Date(time).toLocaleString("ko-KR", {
+            timeZone: "Asia/Seoul",
+            ...(hours === 24
+                ? { hour: "2-digit", minute: "2-digit", hour12: false }
+                : { month: "numeric", day: "numeric" })
+        });
+
+        ctx.fillText(label, x, h - 8);
+    }
+
+    for (const s of series) {
+        ctx.strokeStyle = s.color;
+        ctx.lineWidth = 1.8;
+        ctx.beginPath();
+
+        let previous = null;
+
+        for (const row of records) {
+            const value = row.services?.[s.id];
+            const time = new Date(row.time).getTime();
+
+            if (
+                !value ||
+                !["operational", "degraded"].includes(value.status) ||
+                !Number.isFinite(value.ms)
+            ) {
+                previous = null;
+                continue;
+            }
+
+            const x = left + (time - start) / (end - start)
+                * (right - left);
+
+            const y = bottom - value.ms / max
+                * (bottom - top);
+
+            if (previous === null || time - previous > 20 * 60000) {
+                ctx.moveTo(x, y);
+            } else {
+                ctx.lineTo(x, y);
+            }
+
+            previous = time;
+        }
+
+        ctx.stroke();
+    }
+}
+
+async function refresh() {
+    [statusData, history, providerData, notices] =
+        await Promise.all([
+            loadJSON("data/status.json", {}),
+            loadJSON("data/history.json", []),
+            loadJSON("data/providers.json", {}),
+            loadJSON("data/notices.json", [])
+        ]);
+
+    renderServices();
+    renderProviders();
+    renderNotices();
+    drawChart();
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+    const saved = localStorage.getItem("jwiki-status-theme");
+
+    const preferred = window.matchMedia(
+        "(prefers-color-scheme: dark)"
+    ).matches ? "dark" : "light";
+
+    setTheme(saved || preferred);
+
+    $("theme-toggle").addEventListener("click", () => {
+        const next = document.documentElement.dataset.theme === "dark"
+            ? "light" : "dark";
+
+        localStorage.setItem("jwiki-status-theme", next);
+
+        setTheme(next);
+    });
+
+    $("chart-period").addEventListener("change", drawChart);
+    window.addEventListener("resize", drawChart);
+
+    refresh();
+    setInterval(refresh, 60000);
+});
