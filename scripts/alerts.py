@@ -107,44 +107,53 @@ def classify(primary, alternative):
 MESSAGES = {
     "normal": {
         "title": "제이위키 정상 운영 중",
-        "message": "기본 접속 주소를 이용하실 수 있습니다.",
+        "message": "기본 접속 주소를 정상적으로 이용하실 수 있습니다.",
         "url": PRIMARY
     },
-    "failover": {
-        "title": "제이위키 대체 접속 안내",
+    "slow_failover": {
+        "title": "제이위키 기본 접속 주소 응답 지연",
         "message": (
-            "현재 제이위키 기본 접속 주소에서 "
-            "장애가 발생하고 있습니다.\n"
-            "정상화될 때까지 대체 접속 주소를 "
-            "이용해 주시기 바랍니다."
+            "현재 기본 접속 주소에서 응답 지연이 발생하고 있습니다.\n"
+            "원활한 이용을 위해 대체 접속 주소를 이용해 주시기 바랍니다."
+        ),
+        "url": ALTERNATIVE
+    },
+    "failover": {
+        "title": "제이위키 기본 접속 주소 장애",
+        "message": (
+            "현재 기본 접속 주소에서 일부 또는 전체 접속 장애가 발생하고 있습니다.\n"
+            "정상화될 때까지 대체 접속 주소를 이용해 주시기 바랍니다."
         ),
         "url": ALTERNATIVE
     },
     "outage": {
-        "title": "제이위키 접속 장애 안내",
+        "title": "제이위키 접속 장애",
         "message": (
-            "현재 제이위키 기본 접속 주소와 "
-            "대체 접속 주소 모두에서 "
+            "현재 기본 위키 주소와 대체 위키 주소 모두에서 "
             "접속 장애가 발생하고 있습니다."
         ),
         "url": None
     },
     "primary_down": {
-        "title": "제이위키 기본 접속 주소 장애",
+        "title": "제이위키 기본 접속 주소 불안정",
         "message": (
-            "현재 기본 접속 주소에서 장애가 "
-            "발생하고 있습니다.\n"
-            "대체 접속 주소의 정상 여부를 "
-            "확인하고 있습니다."
+            "현재 기본 접속 주소에서 문제가 발생하고 있습니다.\n"
+            "대체 접속 주소도 정상 이용을 보장하기 어렵습니다."
         ),
         "url": None
     },
+    "partial_alt": {
+        "title": "제이위키 일부 서비스 불안정",
+        "message": (
+            "현재 기본 접속 주소에서 문제가 발생하고 있습니다.\n"
+            "대체 주소의 위키 문서는 접속 가능하지만 "
+            "일부 기능은 불안정할 수 있습니다."
+        ),
+        "url": ALTERNATIVE
+    },
     "unknown": {
         "title": "현재 접속 상태 확인 중",
-        "message": (
-            "제이위키 접속 상태를 확인하고 있습니다."
-            " 최신 상태가 확인되면 갱신됩니다."
-        ),
+        "message": "최신 접속 상태를 확인하고 있습니다.",
         "url": None
     }
 }
@@ -252,16 +261,32 @@ def main():
     measured = parse_time(stamp)
 
     services = {
-        s["id"]: normalize(s.get("status"))
+        s["id"]: s.get("status", "unknown")
         for s in status.get("services", [])
     }
 
-    primary = services.get(
-        "cloudflare", "unknown"
+    cf_wiki = services.get("cloudflare", "unknown")
+    cf_community = services.get("rhymix", "unknown")
+
+    gc_wiki = services.get("gcore", "unknown")
+    gc_community = services.get("rhymix_gcore", "unknown")
+
+    cf_states = [cf_wiki, cf_community]
+    gc_states = [gc_wiki, gc_community]
+
+    cf_normal = all(
+        s == "operational" for s in cf_states
     )
 
-    alternative = services.get(
-        "gcore", "unknown"
+    cf_down = "down" in cf_states
+    cf_slow = "degraded" in cf_states
+
+    gc_normal = all(
+        s == "operational" for s in gc_states
+    )
+
+    gc_wiki_available = gc_wiki in (
+        "operational", "degraded"
     )
 
     previous_time = parse_time(
@@ -281,6 +306,36 @@ def main():
         )
     )
 
+    # 현재 측정 결과로 권장 접속 경로 결정
+
+    if not fresh:
+        mode = "unknown"
+
+    elif cf_normal:
+        mode = "normal"
+
+    elif cf_wiki == "down" and gc_wiki == "down":
+        mode = "outage"
+
+    elif cf_down or cf_slow:
+        if gc_normal:
+            mode = (
+                "failover"
+                if cf_down
+                else "slow_failover"
+            )
+
+        elif gc_wiki_available:
+            mode = "partial_alt"
+
+        else:
+            mode = "primary_down"
+
+    else:
+        mode = "unknown"
+
+    # Discord 공지는 2회 연속 동일 상태 확인 후 발행
+
     if new_sample:
         gap = (
             previous_time is not None
@@ -288,47 +343,28 @@ def main():
         )
 
         if gap:
-            state["primary"] = {}
-            state["alternative"] = {}
+            state["candidate_mode"] = None
+            state["candidate_count"] = 0
 
-        state["primary"] = update_route(
-            state.get("primary"), primary
-        )
+        if mode == state.get("candidate_mode"):
+            count = state.get("candidate_count", 0) + 1
+        else:
+            count = 1
 
-        state["alternative"] = update_route(
-            state.get("alternative"), alternative
+        state["candidate_mode"] = mode
+
+        state["candidate_count"] = min(
+            count, REQUIRED_CHECKS
         )
 
         state["last_measurement"] = stamp
 
-        confirmed_primary = state["primary"]["confirmed"]
+        if (
+            count >= REQUIRED_CHECKS
+            and mode != "unknown"
+        ):
+            old_mode = state.get("announced_mode")
 
-        confirmed_alt = (
-            state["alternative"]["confirmed"]
-        )
-
-        # 확정 상태와 현재 관측이 일치하는 경우에만
-        # 해당 접속 주소의 정상 또는 장애를 신뢰한다.
-        effective_primary = (
-            confirmed_primary
-            if confirmed_primary == primary
-            else "unknown"
-        )
-
-        effective_alt = (
-            confirmed_alt
-            if confirmed_alt == alternative
-            else "unknown"
-        )
-
-        mode = classify(
-            effective_primary,
-            effective_alt
-        )
-
-        old_mode = state.get("announced_mode")
-
-        if mode != "unknown":
             should_notify = (
                 mode != old_mode
                 and not (
@@ -349,15 +385,8 @@ def main():
 
             state["announced_mode"] = mode
 
-        state["mode"] = mode
+    state["mode"] = mode
 
-    mode = (
-        state.get("mode", "unknown")
-        if fresh
-        else "unknown"
-    )
-
-    # 과거 알림은 90일간 보관
     cutoff = NOW - RETENTION
 
     events = [

@@ -669,85 +669,87 @@ function renderGuidance() {
         stale(guidanceData.updated_at) ||
         stale(statusData.updated_at);
 
-    const services = statusData.services || [];
+    const messages = {
+        normal: {
+            color: "normal",
+            title: "제이위키 정상 운영 중",
+            message: "기본 접속 주소를 정상적으로 이용하실 수 있습니다.",
+            url: "https://jwiki.kr",
+            button: "기본 주소로 접속"
+        },
 
-    const validModes = [
-        "normal",
-        "failover",
-        "outage",
-        "primary_down"
-    ];
+        slow_failover: {
+            color: "partial",
+            title: "기본 접속 주소 응답 지연",
+            message: "원활한 이용을 위해 대체 접속 주소를 이용해 주시기 바랍니다.",
+            url: "https://alt.jwiki.kr",
+            button: "대체 주소로 접속"
+        },
 
-    const mode =
-        !expired && validModes.includes(guidanceData.mode)
-            ? guidanceData.mode
-            : "unknown";
+        failover: {
+            color: "failover",
+            title: "기본 접속 주소 장애",
+            message: "정상화될 때까지 대체 접속 주소를 이용해 주시기 바랍니다.",
+            url: "https://alt.jwiki.kr",
+            button: "대체 주소로 접속"
+        },
 
-    let visualState = mode;
-    let title = "현재 접속 상태 확인 중";
-    let message = "최신 접속 상태를 확인하고 있습니다.";
+        partial_alt: {
+            color: "partial",
+            title: "일부 서비스 불안정",
+            message: "대체 주소로 위키를 이용할 수 있지만 일부 기능은 불안정할 수 있습니다.",
+            url: "https://alt.jwiki.kr",
+            button: "대체 주소로 접속"
+        },
 
-    if (mode === "normal") {
-        const ids = [
-            "cloudflare",
-            "gcore",
-            "rhymix",
-            "rhymix_gcore"
-        ];
+        outage: {
+            color: "outage",
+            title: "제이위키 접속 장애",
+            message: "현재 기본 위키 주소와 대체 위키 주소 모두 접속이 어렵습니다.",
+            url: null
+        },
 
-        const states = ids.map(id =>
-            services.find(s => s.id === id)?.status || "unknown"
-        );
+        primary_down: {
+            color: "partial",
+            title: "제이위키 접속 불안정",
+            message: "기본 접속 주소에서 문제가 발생하고 있으며 대체 주소도 정상 이용을 보장하기 어렵습니다.",
+            url: null
+        },
 
-        if (states.includes("down")) {
-            visualState = "partial";
-            title = "일부 서비스 접속 장애";
-            message = "기본 위키 주소(jwiki.kr)는 정상적으로 이용할 수 있습니다.";
-        } else if (states.includes("degraded")) {
-            visualState = "partial";
-            title = "일부 서비스 응답 지연";
-            message = "기본 위키 주소(jwiki.kr)를 이용할 수 있습니다.";
-        } else if (states.includes("unknown")) {
-            visualState = "partial";
-            title = "일부 서비스 상태 미확인";
-            message = "기본 위키 주소(jwiki.kr)는 정상적으로 응답하고 있습니다.";
-        } else {
-            title = "모든 서비스 정상 운영 중";
-            message = "기본 접속 주소(jwiki.kr)를 정상적으로 이용하실 수 있습니다.";
+        unknown: {
+            color: "unknown",
+            title: "현재 접속 상태 확인 중",
+            message: "최신 접속 상태를 확인하고 있습니다.",
+            url: null
         }
+    };
 
-    } else if (mode === "failover") {
-        title = "기본 접속 주소 장애";
-        message = "정상화될 때까지 대체 접속 주소(alt.jwiki.kr)를 이용해 주시기 바랍니다.";
+    const mode = expired
+        ? "unknown"
+        : guidanceData.mode;
 
-    } else if (mode === "outage") {
-        title = "제이위키 접속 장애";
-        message = "현재 기본 주소와 대체 주소 모두 이용이 어렵습니다.";
+    const info = messages[mode] || messages.unknown;
 
-    } else if (mode === "primary_down") {
-        title = "기본 접속 주소 장애";
-        message = "대체 접속 주소의 정상 여부를 확인하고 있습니다.";
-    }
-
-    box.className = "access-guidance " + visualState;
+    box.className =
+        "access-guidance " + info.color;
 
     box.innerHTML = `
         <div class="guidance-content">
             <div class="guidance-title">
-                ${escapeHTML(title)}
+                ${escapeHTML(info.title)}
             </div>
 
             <div class="guidance-message">
-                ${escapeHTML(message)}
+                ${escapeHTML(info.message)}
             </div>
         </div>
 
-        ${mode === "failover" ? `
+        ${info.url ? `
             <a class="guidance-link"
-               href="https://alt.jwiki.kr"
+               href="${info.url}"
                target="_blank"
                rel="noopener noreferrer">
-                대체 주소로 접속
+                ${escapeHTML(info.button)}
             </a>
         ` : ""}
     `;
@@ -758,9 +760,14 @@ function renderAlerts() {
         ? [...alertData].reverse()
         : [];
 
+    const alternativeTypes = [
+        "failover",
+        "slow_failover",
+        "partial_alt"
+    ];
+
     $("access-alerts").innerHTML = items.length
         ? items.map(item => {
-
             const state = item.type === "normal"
                 ? "operational"
                 : item.type === "outage"
@@ -769,13 +776,15 @@ function renderAlerts() {
 
             const label = item.type === "normal"
                 ? "정상화"
-                : item.type === "failover"
+                : item.type === "slow_failover"
+                ? "응답 지연"
+                : alternativeTypes.includes(item.type)
                 ? "대체 접속"
                 : "접속 장애";
 
             const url = item.type === "normal"
                 ? "https://jwiki.kr"
-                : item.type === "failover"
+                : alternativeTypes.includes(item.type)
                 ? "https://alt.jwiki.kr"
                 : null;
 

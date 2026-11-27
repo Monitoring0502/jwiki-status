@@ -871,3 +871,46 @@ section {
         height: 44px;
     }
 }
+
+/* 상태 배너 접속 버튼 */
+
+.access-guidance .guidance-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
+
+    padding: 12px 20px;
+    border: 0;
+    border-radius: 6px;
+
+    background: #fff;
+    font-size: 14px;
+    font-weight: 700;
+    text-align: center;
+    text-decoration: none;
+}
+
+.access-guidance.normal .guidance-link {
+    background: #fff;
+    color: #21835b !important;
+}
+
+.access-guidance.partial .guidance-link,
+.access-guidance.failover .guidance-link,
+.access-guidance.primary_down .guidance-link {
+    background: #fff;
+    color: #8b5c14 !important;
+}
+
+.access-guidance .guidance-link:hover {
+    background: #f0f0f0;
+    filter: none;
+}
+
+@media (max-width: 600px) {
+    .access-guidance .guidance-link {
+        width: 100%;
+        box-sizing: border-box;
+    }
+}

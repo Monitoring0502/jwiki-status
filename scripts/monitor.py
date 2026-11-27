@@ -177,7 +177,7 @@ def check(service):
             result["status"] = "unknown"
         elif proc.returncode != 0 or not 200 <= code < 300:
             result["status"] = "down"
-        elif total >= 2:
+        elif total >= 2.5:
             result["status"] = "degraded"
         else:
             result["status"] = "operational"
