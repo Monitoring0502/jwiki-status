@@ -71,6 +71,18 @@ SERVICES = [
     }
 ]
 
+PUBLIC_IDS = {
+    "cloudflare",
+    "gcore",
+    "rhymix",
+    "rhymix_gcore"
+}
+
+SERVICES = [
+    s for s in SERVICES
+    if s["id"] in PUBLIC_IDS
+]
+
 
 def read_json(path, default):
     if not path.exists():
@@ -180,6 +192,26 @@ def main():
     with ThreadPoolExecutor(max_workers=4) as pool:
         results = list(pool.map(check, SERVICES))
 
+    public_fields = {
+        "id",
+        "name",
+        "url",
+        "cdn",
+        "category",
+        "checked_at",
+        "status",
+        "http_code",
+        "response_ms"
+    }
+
+    results = [
+        {
+            k: v for k, v in item.items()
+            if k in public_fields
+        }
+        for item in results
+    ]
+
     history = read_json(DATA / "history.json", [])
 
     cutoff = NOW - timedelta(days=90)
@@ -189,21 +221,22 @@ def main():
         if datetime.fromisoformat(item["time"]) >= cutoff
     ]
 
+    for row in history:
+        row["services"] = {
+            sid: {
+                k: v for k, v in service.items()
+                if k in {"status", "ms"}
+            }
+            for sid, service in row.get("services", {}).items()
+            if sid in PUBLIC_IDS
+        }
+
     history.append({
         "time": STAMP,
         "services": {
             item["id"]: {
                 "status": item["status"],
-                "ms": item["response_ms"],
-                "code": item["http_code"],
-                "dns": item.get("dns_ms"),
-                "tcp": item.get("tcp_ms"),
-                "tls": item.get("tls_ms"),
-                "ttfb": item.get("ttfb_ms"),
-                "wait": item.get("wait_ms"),
-                "download": item.get("download_ms"),
-                "cache": item.get("cache_status"),
-                "edge": item.get("edge")
+                "ms": item["response_ms"]
             }
             for item in results
         }

@@ -4,7 +4,6 @@ let statusData = {};
 let history = [];
 let providerData = {};
 let notices = [];
-let originData = {};
 
 const $ = id => document.getElementById(id);
 
@@ -204,20 +203,12 @@ function renderServices() {
 
     const groups = [
         {
-            name: "위키 문서",
+            name: "제이위키",
             ids: ["cloudflare", "gcore"]
-        },
-        {
-            name: "MediaWiki API",
-            ids: ["mediawiki", "mediawiki_gcore"]
         },
         {
             name: "커뮤니티",
             ids: ["rhymix", "rhymix_gcore"]
-        },
-        {
-            name: "정적 이미지",
-            ids: ["static_cf", "static_gc"]
         }
     ];
 
@@ -296,57 +287,9 @@ function renderServices() {
                     <span>24시간 최대</span>
                     <strong>${formatMs(recent.max)}</strong>
 
-                    <span>p50</span>
-                    <strong>${formatMs(percentile(.50))}</strong>
-
-                    <span>p95</span>
-                    <strong>${formatMs(percentile(.95))}</strong>
-
-                    <span>p99</span>
-                    <strong>${formatMs(percentile(.99))}</strong>
-
                     <span>HTTP 상태</span>
                     <strong>${expired ? "-" : s.http_code ?? "-"}</strong>
                 </div>
-
-                <details class="connection-details">
-                    <summary>세부 응답 시간</summary>
-
-                    <div class="detail-grid">
-                        <span>DNS 조회</span>
-                        <strong>${valid ? formatMs(s.dns_ms) : "-"}</strong>
-
-                        <span>TCP 연결</span>
-                        <strong>${valid ? formatMs(s.tcp_ms) : "-"}</strong>
-
-                        <span>TLS 연결</span>
-                        <strong>${valid ? formatMs(s.tls_ms) : "-"}</strong>
-
-                        <span>응답 대기</span>
-                        <strong>${valid ? formatMs(s.wait_ms) : "-"}</strong>
-
-                        <span>TTFB</span>
-                        <strong>${valid ? formatMs(s.ttfb_ms) : "-"}</strong>
-
-                        <span>다운로드</span>
-                        <strong>${valid ? formatMs(s.download_ms) : "-"}</strong>
-
-                        <span>CDN 캐시</span>
-                        <strong>${valid
-                            ? escapeHTML(s.cache_status || "미제공")
-                            : "-"}</strong>
-
-                        <span>CDN 노드</span>
-                        <strong>${valid
-                            ? escapeHTML(s.edge || "미확인")
-                            : "-"}</strong>
-
-                        <span>HTTP 버전</span>
-                        <strong>${valid
-                            ? escapeHTML(s.http_version || "-")
-                            : "-"}</strong>
-                    </div>
-                </details>
             </div>`;
     }
 
@@ -721,54 +664,16 @@ function drawChart() {
     }
 }
 
-function renderOrigin() {
-    const services = originData.services || [];
-    const expired = stale(originData.updated_at);
-
-    $("origin-updated").textContent =
-        "마지막 원본 측정: " +
-        formatDate(originData.updated_at) +
-        (expired ? " · 최신 상태 미확인" : "");
-
-    if (!services.length) {
-        $("origin-services").innerHTML =
-            '<div class="empty">원본 측정 대기 중</div>';
-        return;
-    }
-
-    $("origin-services").innerHTML = services.map(s => {
-        const state = expired ? "unknown" : s.status;
-
-        return `
-            <div class="origin-row">
-                <div class="origin-name">
-                    <span class="origin-dot ${escapeHTML(state)}"></span>
-                    <strong>${escapeHTML(s.name)}</strong>
-                </div>
-
-                <div class="origin-time">
-                    ${expired ? "-" : formatMs(s.response_ms)}
-                </div>
-
-                <span class="state ${escapeHTML(state)}">
-                    ${escapeHTML(labels[state] || state)}
-                </span>
-            </div>`;
-    }).join("");
-}
-
 async function refresh() {
-    [statusData, history, providerData, notices, originData] =
+    [statusData, history, providerData, notices] =
         await Promise.all([
             loadJSON("data/status.json", {}),
             loadJSON("data/history.json", []),
             loadJSON("data/providers.json", {}),
-            loadJSON("data/notices.json", []),
-            loadJSON("data/origin.json", {})
+            loadJSON("data/notices.json", [])
         ]);
 
     renderServices();
-    renderOrigin();
     renderProviders();
     renderNotices();
     drawChart();
