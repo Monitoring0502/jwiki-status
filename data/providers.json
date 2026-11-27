@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-27T20:30:56.878478+00:00",
+  "updated_at": "2026-11-27T20:46:04.003058+00:00",
   "providers": [
     {
       "name": "Cloudflare",
@@ -48,21 +48,21 @@
           "status": "operational"
         }
       ],
-      "updated_at": "2026-11-27T20:30:56.878478+00:00"
+      "updated_at": "2026-11-27T20:46:04.003058+00:00"
     },
     {
       "name": "Gcore",
       "status": "up",
       "description": "공식 전체 서비스 상태",
       "url": "https://status.gcore.com",
-      "updated_at": "2026-11-27T20:30:56.878478+00:00"
+      "updated_at": "2026-11-27T20:46:04.003058+00:00"
     },
     {
       "name": "Vultr Tokyo",
       "status": "unknown",
       "description": "도쿄 리전 공식 공지 확인",
       "url": "https://status.vultr.com",
-      "updated_at": "2026-11-27T20:30:56.878478+00:00"
+      "updated_at": "2026-11-27T20:46:04.003058+00:00"
     }
   ],
   "maintenance": [
