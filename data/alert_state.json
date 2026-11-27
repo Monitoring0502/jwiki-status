@@ -1,14 +1,15 @@
 {
   "primary": {
     "candidate": "up",
-    "count": 1,
-    "confirmed": "unknown"
+    "count": 2,
+    "confirmed": "up"
   },
   "alternative": {
     "candidate": "up",
-    "count": 1,
-    "confirmed": "unknown"
+    "count": 2,
+    "confirmed": "up"
   },
-  "last_measurement": "2026-11-27T21:34:47.148537+00:00",
-  "mode": "unknown"
+  "last_measurement": "2026-11-27T21:39:49.090194+00:00",
+  "mode": "normal",
+  "announced_mode": "normal"
 }
