@@ -65,7 +65,7 @@ def check(service):
         "%{time_starttransfer} %{time_total}"
     )
 
-        command = [
+    command = [
         "curl",
         "--silent",
         "--show-error",
