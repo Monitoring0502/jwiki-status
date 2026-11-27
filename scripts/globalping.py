@@ -22,15 +22,7 @@ POLL_TIMEOUT = 45
 LOCATIONS = [
     {
         "magic": "South Korea+eyeball-network",
-        "limit": 3
-    },
-    {
-        "magic": "Tokyo+eyeball-network",
-        "limit": 1
-    },
-    {
-        "magic": "Hong Kong+eyeball-network",
-        "limit": 1
+        "limit": 5
     }
 ]
 
