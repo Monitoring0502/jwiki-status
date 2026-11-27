@@ -1,4 +1,5 @@
 import os
+import re
 import json
 import time
 import urllib.request
@@ -156,6 +157,44 @@ def summarize(target, measurement):
 
         state, code, ms = classify(result)
 
+        headers = result.get("rawHeaders") or ""
+
+        if isinstance(headers, dict):
+            headers = "\n".join(
+                f"{k}: {v}" for k, v in headers.items()
+            )
+        elif not isinstance(headers, str):
+            headers = str(headers)
+
+        cf_ray = re.search(
+            r"^cf-ray:\s*([^\r\n]+)",
+            headers,
+            re.I | re.M
+        )
+
+        gc_id = re.search(
+            r"^x-id:\s*([^\r\n]+)",
+            headers,
+            re.I | re.M
+        )
+
+        pop = None
+
+        if cf_ray:
+            matched = re.search(
+                r"-([A-Z]{3})$",
+                cf_ray.group(1).strip(),
+                re.I
+            )
+
+            if matched:
+                pop = matched.group(1).upper()
+
+        gc_edge = (
+            gc_id.group(1).strip()
+            if gc_id else None
+        )
+
         rows.append({
             "id": target["id"],
             "country": probe.get("country"),
@@ -163,8 +202,22 @@ def summarize(target, measurement):
             "asn": probe.get("asn"),
             "status": state,
             "http_code": code,
-            "response_ms": ms
+            "response_ms": ms,
+            "pop": pop,
+            "gcore_edge": gc_edge
         })
+
+        if os.environ.get("REGIONAL_DEBUG") == "1":
+            print(
+                target["id"],
+                probe.get("country"),
+                probe.get("city"),
+                "HTTP:", code,
+                "MS:", ms,
+                "POP:", pop or "-",
+                "GCORE:", gc_edge or "-",
+                flush=True
+            )
 
     return rows
 
