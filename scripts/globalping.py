@@ -413,6 +413,72 @@ def main():
         "down_probes": len(down)
     }
 
+    # 공개용 응답 시간 집계
+    public_metrics = {}
+
+    for sid, rows in results.items():
+        domestic = [
+            r for r in rows
+            if r.get("country") == "KR"
+        ]
+
+        successful = [
+            r for r in domestic
+            if r.get("status") in (
+                "operational", "degraded"
+            )
+            and isinstance(
+                r.get("response_ms"), (int, float)
+            )
+        ]
+
+        samples = [
+            r["response_ms"] for r in successful
+        ]
+
+        valid = [
+            r for r in domestic
+            if r.get("status") in (
+                "operational", "degraded", "down"
+            )
+        ]
+
+        if not valid:
+            public_metrics[sid] = {
+                "status": "unknown",
+                "response_ms": None,
+                "max_ms": None,
+                "samples": 0
+            }
+            continue
+
+        if all(r["status"] == "down" for r in valid):
+            state = "down"
+
+        elif any(
+            r["status"] in ("down", "degraded")
+            for r in valid
+        ):
+            state = "degraded"
+
+        else:
+            state = "operational"
+
+        public_metrics[sid] = {
+            "status": state,
+            "response_ms": (
+                round(sum(samples) / len(samples))
+                if samples else None
+            ),
+            "max_ms": (
+                round(max(samples))
+                if samples else None
+            ),
+            "samples": len(samples)
+        }
+
+    output["public_metrics"] = public_metrics
+
     OUTPUT.write_text(
         json.dumps(output),
         encoding="utf-8"

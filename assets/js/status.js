@@ -324,8 +324,14 @@ function renderServices() {
                     <span>24시간 최대</span>
                     <strong>${formatMs(recent.max)}</strong>
 
-                    <span>HTTP 상태</span>
-                    <strong>${expired ? "-" : s.http_code ?? "-"}</strong>
+                    <span>측정 기준</span>
+                    <strong>${
+                        expired
+                            ? "-"
+                            : s.measurement_source === "korea"
+                            ? "국내 " + s.samples + "개 노드"
+                            : "해외 보조 측정"
+                    }</strong>
                 </div>
             </div>`;
     }

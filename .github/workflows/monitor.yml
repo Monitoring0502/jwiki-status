@@ -47,6 +47,9 @@ jobs:
 
       - name: Generate public access alerts
         run: python scripts/alerts.py
+
+      - name: Merge regional response metrics
+        run: python scripts/merge_regional.py
       
       - name: Save monitoring results
         run: |
