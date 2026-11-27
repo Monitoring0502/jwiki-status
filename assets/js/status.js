@@ -4,6 +4,8 @@ let statusData = {};
 let history = [];
 let providerData = {};
 let notices = [];
+let guidanceData = {};
+let alertData = [];
 
 const $ = id => document.getElementById(id);
 
@@ -664,18 +666,148 @@ function drawChart() {
     }
 }
 
+function renderGuidance() {
+    const box = $("access-guidance");
+
+    const expired = stale(guidanceData.updated_at);
+
+    const validModes = [
+        "normal",
+        "failover",
+        "outage",
+        "primary_down"
+    ];
+
+    const mode =
+        !expired && validModes.includes(guidanceData.mode)
+            ? guidanceData.mode
+            : "unknown";
+
+    const title = mode === "unknown"
+        ? "현재 접속 상태 확인 중"
+        : guidanceData.title;
+
+    const message = mode === "unknown"
+        ? "최신 접속 상태를 확인할 수 없습니다."
+        : guidanceData.message;
+
+    const links = {
+        normal: "https://jwiki.kr",
+        failover: "https://alt.jwiki.kr"
+    };
+
+    const url = links[mode];
+
+    const buttonLabel = mode === "failover"
+        ? "대체 주소로 접속"
+        : "제이위키 접속";
+
+    box.className = "access-guidance " + mode;
+
+    box.innerHTML = `
+        <div class="guidance-content">
+            <div class="guidance-title">
+                ${escapeHTML(title)}
+            </div>
+            <div class="guidance-message">
+                ${escapeHTML(message)}
+            </div>
+        </div>
+
+        ${url ? `
+            <a class="guidance-link"
+               href="${url}"
+               target="_blank"
+               rel="noopener noreferrer">
+                ${buttonLabel}
+            </a>
+        ` : ""}
+    `;
+}
+
+function renderAlerts() {
+    const items = Array.isArray(alertData)
+        ? [...alertData].reverse()
+        : [];
+
+    $("access-alerts").innerHTML = items.length
+        ? items.map(item => {
+
+            const state = item.type === "normal"
+                ? "operational"
+                : item.type === "outage"
+                ? "down"
+                : "degraded";
+
+            const label = item.type === "normal"
+                ? "정상화"
+                : item.type === "failover"
+                ? "대체 접속"
+                : "접속 장애";
+
+            const url = item.type === "normal"
+                ? "https://jwiki.kr"
+                : item.type === "failover"
+                ? "https://alt.jwiki.kr"
+                : null;
+
+            return `
+                <div class="item access-alert"
+                     id="${escapeHTML(item.id)}">
+
+                    <div class="item-top">
+                        <strong class="item-title">
+                            ${escapeHTML(item.title)}
+                        </strong>
+
+                        <span class="state ${state}">
+                            ${label}
+                        </span>
+                    </div>
+
+                    <div class="item-meta">
+                        ${escapeHTML(formatDate(item.time))}
+                    </div>
+
+                    <div class="alert-message">
+                        ${escapeHTML(item.message)}
+                    </div>
+
+                    ${url ? `
+                        <a href="${url}"
+                           target="_blank"
+                           rel="noopener noreferrer">
+                            ${url}
+                        </a>
+                    ` : ""}
+                </div>
+            `;
+        }).join("")
+        : '<div class="empty">기록된 접속 장애가 없습니다.</div>';
+}
+
 async function refresh() {
-    [statusData, history, providerData, notices] =
-        await Promise.all([
-            loadJSON("data/status.json", {}),
-            loadJSON("data/history.json", []),
-            loadJSON("data/providers.json", {}),
-            loadJSON("data/notices.json", [])
-        ]);
+    [
+        statusData,
+        history,
+        providerData,
+        notices,
+        guidanceData,
+        alertData
+    ] = await Promise.all([
+        loadJSON("data/status.json", {}),
+        loadJSON("data/history.json", []),
+        loadJSON("data/providers.json", {}),
+        loadJSON("data/notices.json", []),
+        loadJSON("data/guidance.json", {}),
+        loadJSON("data/alerts.json", [])
+    ]);
 
     renderServices();
+    renderGuidance();
     renderProviders();
     renderNotices();
+    renderAlerts();
     drawChart();
 }
 

@@ -27,6 +27,12 @@
             <p>제이위키의 실시간 운영 현황 및 인프라 상태를 확인할 수 있습니다.</p>
         </section>
 
+        <div id="access-guidance"
+            class="access-guidance"
+            aria-live="polite">
+            접속 상태 확인 중
+        </div>
+
         <section id="overall" class="overall unknown">
             <h2 id="overall-title">측정 대기 중</h2>
             <p id="overall-description">모니터링 데이터를 불러오는 중입니다.</p>
@@ -65,6 +71,20 @@
                     한국 이용자의 실제 접속 속도와 다를 수 있습니다.
                 </p>
             </div>
+        </section>
+
+        <section>
+            <div class="section-heading">
+                <h2>제이위키 접속 장애 이력</h2>
+                <a href="/rss.xml">RSS</a>
+            </div>
+
+            <div id="access-alerts" class="panel"></div>
+
+            <p class="muted">
+                최근 90일간 자동 확인된 접속 장애 및
+                정상화 내역입니다.
+            </p>
         </section>
 
         <section>
