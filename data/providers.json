@@ -1,6 +1,83 @@
 {
-    "updated_at": null,
-    "providers": [],
-    "maintenance": [],
-    "incidents": []
+  "updated_at": "2026-11-27T20:11:30.900464+00:00",
+  "providers": [
+    {
+      "name": "Cloudflare",
+      "status": "minor",
+      "description": "Partially Degraded Service",
+      "url": "https://www.cloudflarestatus.com",
+      "components": [
+        {
+          "name": "CDN/Cache",
+          "status": "operational"
+        },
+        {
+          "name": "CDN Cache Purge",
+          "status": "operational"
+        },
+        {
+          "name": "Network",
+          "status": "operational"
+        },
+        {
+          "name": "Cloud Network Interconnect (CNI)",
+          "status": "operational"
+        },
+        {
+          "name": "Hong Kong - (HKG)",
+          "status": "under_maintenance"
+        },
+        {
+          "name": "Cloudflare Network Firewall",
+          "status": "operational"
+        },
+        {
+          "name": "China Network",
+          "status": "operational"
+        },
+        {
+          "name": "Osaka, Japan - (KIX)",
+          "status": "operational"
+        },
+        {
+          "name": "Seoul, South Korea - (ICN)",
+          "status": "operational"
+        },
+        {
+          "name": "Tokyo, Japan - (NRT)",
+          "status": "operational"
+        }
+      ],
+      "updated_at": "2026-11-27T20:11:30.900464+00:00"
+    },
+    {
+      "name": "Gcore",
+      "status": "up",
+      "description": "공식 전체 서비스 상태",
+      "url": "https://status.gcore.com",
+      "updated_at": "2026-11-27T20:11:30.900464+00:00"
+    },
+    {
+      "name": "Vultr Tokyo",
+      "status": "unknown",
+      "description": "도쿄 리전 공식 공지 확인",
+      "url": "https://status.vultr.com",
+      "updated_at": "2026-11-27T20:11:30.900464+00:00"
+    }
+  ],
+  "maintenance": [
+    {
+      "id": "Cloudflare:4lkl20ufn3l5",
+      "provider": "Cloudflare",
+      "type": "maintenance",
+      "title": "NRT (Tokyo) on 2026-12-02",
+      "status": "scheduled",
+      "start": "2026-12-02T16:00:00.000Z",
+      "end": "2026-12-02T23:00:00.000Z",
+      "message": "We will be performing scheduled maintenance in NRT (Tokyo) datacenter on 2026-12-02 between 16:00 and 23:00 UTC.\n\nTraffic might be re-routed from this location, hence there is a possibility of a slight increase in latency during this maintenance window for end-users in the affected region. For PNI / CNI customers connecting with us in this location, please make sure you are expecting this traffic to fail over elsewhere during this maintenance window as network interfaces in this datacentre may become temporarily unavailable.",
+      "url": "https://www.cloudflarestatus.com/incidents/4lkl20ufn3l5"
+    }
+  ],
+  "incidents": [],
+  "archive": []
 }

@@ -1,4 +1,1 @@
-{
-    "updated_at": null,
-    "services": []
-}
+{"updated_at":"2026-11-27T20:11:29.692473+00:00","services":[{"id":"cloudflare","name":"제이위키 (Cloudflare)","url":"https://jwiki.kr/wiki/index.php","checked_at":"2026-11-27T20:11:29.692473+00:00","status":"unknown","http_code":403,"response_ms":355,"dns_ms":312,"tcp_ms":8,"tls_ms":13,"ttfb_ms":355},{"id":"gcore","name":"제이위키 (Gcore)","url":"https://alt.jwiki.kr/wiki/index.php","checked_at":"2026-11-27T20:11:29.692473+00:00","status":"unknown","http_code":403,"response_ms":696,"dns_ms":302,"tcp_ms":22,"tls_ms":26,"ttfb_ms":696},{"id":"mediawiki","name":"MediaWiki API","url":"https://jwiki.kr/wiki/api.php?action=query&meta=siteinfo&format=json","checked_at":"2026-11-27T20:11:29.692473+00:00","status":"unknown","http_code":403,"response_ms":351,"dns_ms":312,"tcp_ms":7,"tls_ms":13,"ttfb_ms":351},{"id":"rhymix","name":"제이위키 커뮤니티","url":"https://jwiki.kr/rhymix/","checked_at":"2026-11-27T20:11:29.692473+00:00","status":"unknown","http_code":403,"response_ms":353,"dns_ms":312,"tcp_ms":7,"tls_ms":13,"ttfb_ms":353}],"probe":"GitHub Actions"}
