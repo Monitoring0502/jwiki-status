@@ -140,9 +140,13 @@ function calculateMetrics(id, hours) {
     const cutoff = Date.now() - hours * 3600000;
 
     const samples = history
-        .filter(item => new Date(item.time).getTime() >= cutoff)
+        .filter(item =>
+            new Date(item.time).getTime() >= cutoff
+        )
         .map(item => item.services?.[id])
-        .filter(item => item && item.status !== "unknown");
+        .filter(item =>
+            item && item.status !== "unknown"
+        );
 
     if (!samples.length) {
         return {
@@ -157,16 +161,30 @@ function calculateMetrics(id, hours) {
         item => item.status !== "down"
     );
 
-    const times = available
+    // 응답 시간 통계에는 국내 측정값만 사용
+    const domestic = available.filter(
+        item => item.source === "korea"
+    );
+
+    const times = domestic
         .map(item => item.ms)
+        .filter(Number.isFinite);
+
+    const maximums = domestic
+        .map(item => item.max_ms ?? item.ms)
         .filter(Number.isFinite);
 
     return {
         uptime: available.length / samples.length * 100,
+
         avg: times.length
             ? times.reduce((a, b) => a + b, 0) / times.length
             : null,
-        max: times.length ? Math.max(...times) : null,
+
+        max: maximums.length
+            ? Math.max(...maximums)
+            : null,
+
         count: samples.length
     };
 }
@@ -578,7 +596,9 @@ function drawChart() {
     const points = records.flatMap(row =>
         series.map(s => {
             const v = row.services?.[s.id];
-            return v && ["operational", "degraded"].includes(v.status)
+            return v
+                && v.source === "korea"
+                && ["operational", "degraded"].includes(v.status)
                 ? v.ms : null;
         })
     ).filter(Number.isFinite);
@@ -642,6 +662,7 @@ function drawChart() {
 
             if (
                 !value ||
+                value.source !== "korea" ||
                 !["operational", "degraded"].includes(value.status) ||
                 !Number.isFinite(value.ms)
             ) {
@@ -744,6 +765,23 @@ function renderGuidance() {
         message: "기본 주소에 접속하기 어려운 경우 대체 접속 주소를 이용해 주시기 바랍니다.",
         url: "https://alt.jwiki.kr",
         button: "대체 주소로 접속"
+    };
+
+    messages.regional_pending = {
+        color: "partial",
+        title: "제이위키 복구 확인 중",
+        message:
+            "일부 접속 경로의 정상화 여부를 확인하고 있습니다. 접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
+        url: "https://alt.jwiki.kr",
+        button: "대체 주소로 접속"
+    };
+
+    messages.regional_pending_no_alt = {
+        color: "partial",
+        title: "제이위키 복구 확인 중",
+        message:
+            "일부 접속 경로의 정상화 여부를 확인하고 있습니다.",
+        url: null
     };
 
     const mode = expired

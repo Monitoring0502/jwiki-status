@@ -46,6 +46,8 @@ jobs:
         run: python scripts/globalping.py
 
       - name: Generate public access alerts
+        env:
+          REGIONAL_STATE_KEY: ${{ secrets.REGIONAL_STATE_KEY }}
         run: python scripts/alerts.py
 
       - name: Merge regional response metrics

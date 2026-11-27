@@ -17,7 +17,7 @@ OUTPUT = Path(
 API = "https://api.globalping.io/v1"
 TOKEN = os.environ.get("GLOBALPING_TOKEN", "").strip()
 
-SLOW_MS = 2500
+SLOW_MS = 1500
 POLL_TIMEOUT = 45
 
 LOCATIONS = [
@@ -194,6 +194,17 @@ def summarize(target, measurement):
             gc_id.group(1).strip()
             if gc_id else None
         )
+
+        if gc_edge and target["id"] in (
+            "gcore", "rhymix_gcore"
+        ):
+            prefix = gc_edge.split("-", 1)[0].lower()
+
+            pop = {
+                "os1": "KIX",
+                "cc1": "NRT",
+                "hk2": "HKG"
+            }.get(prefix)
 
         rows.append({
             "id": target["id"],
@@ -463,6 +474,84 @@ def main():
 
         else:
             state = "operational"
+
+        public_metrics[sid] = {
+            "status": state,
+            "response_ms": (
+                round(sum(samples) / len(samples))
+                if samples else None
+            ),
+            "max_ms": (
+                round(max(samples))
+                if samples else None
+            ),
+            "samples": len(samples)
+        }
+
+    output["public_metrics"] = public_metrics
+
+    output["observations"] = [
+        {
+            "service": sid,
+            "city": row.get("city"),
+            "asn": row.get("asn"),
+            "pop": row.get("pop"),
+            "status": row.get("status")
+        }
+        for sid, rows in results.items()
+        for row in rows
+        if row.get("country") == "KR"
+    ]
+
+    public_metrics = {}
+
+    for sid, rows in results.items():
+        valid = [
+            r for r in rows
+            if r.get("country") == "KR"
+            and r.get("status") in (
+                "operational", "degraded", "down"
+            )
+        ]
+
+        successful = [
+            r for r in valid
+            if r["status"] in (
+                "operational", "degraded"
+            )
+            and isinstance(
+                r.get("response_ms"), (int, float)
+            )
+        ]
+
+        samples = [
+            r["response_ms"] for r in successful
+        ]
+
+        asns = len({
+            r["asn"] for r in valid
+            if r.get("asn")
+        })
+
+        if not valid:
+            state = "unknown"
+
+        elif asns >= 2 and all(
+            r["status"] == "down" for r in valid
+        ):
+            state = "down"
+
+        elif any(
+            r["status"] in ("degraded", "down")
+            for r in valid
+        ):
+            state = "degraded"
+
+        elif asns >= 2:
+            state = "operational"
+
+        else:
+            state = "unknown"
 
         public_metrics[sid] = {
             "status": state,

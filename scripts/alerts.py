@@ -2,6 +2,7 @@ import os
 import json
 import xml.etree.ElementTree as ET
 
+from regional_policy import evaluate
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from email.utils import format_datetime
@@ -182,6 +183,24 @@ MESSAGES.update({
     }
 })
 
+MESSAGES.update({
+    "regional_pending": {
+        "title": "제이위키 복구 확인 중",
+        "message": (
+            "일부 접속 경로의 정상화 여부를 확인하고 있습니다.\n"
+            "접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다."
+        ),
+        "url": ALTERNATIVE
+    },
+    "regional_pending_no_alt": {
+        "title": "제이위키 복구 확인 중",
+        "message": (
+            "일부 접속 경로의 정상화 여부를 확인하고 있습니다."
+        ),
+        "url": None
+    }
+})
+
 def create_event(mode, stamp):
     info = MESSAGES[mode].copy()
 
@@ -288,30 +307,6 @@ def main():
         for s in status.get("services", [])
     }
 
-    cf_wiki = services.get("cloudflare", "unknown")
-    cf_community = services.get("rhymix", "unknown")
-
-    gc_wiki = services.get("gcore", "unknown")
-    gc_community = services.get("rhymix_gcore", "unknown")
-
-    cf_states = [cf_wiki, cf_community]
-    gc_states = [gc_wiki, gc_community]
-
-    cf_normal = all(
-        s == "operational" for s in cf_states
-    )
-
-    cf_down = "down" in cf_states
-    cf_slow = "degraded" in cf_states
-
-    gc_normal = all(
-        s == "operational" for s in gc_states
-    )
-
-    gc_wiki_available = gc_wiki in (
-        "operational", "degraded"
-    )
-
     previous_time = parse_time(
         state.get("last_measurement")
     )
@@ -329,71 +324,37 @@ def main():
         )
     )
 
-    # 현재 측정 결과로 권장 접속 경로 결정
+    gap = (
+        previous_time is not None
+        and measured is not None
+        and measured - previous_time > MAX_GAP
+    )
 
-    if not fresh:
-        mode = "unknown"
-
-    elif cf_normal:
-        mode = "normal"
-
-    elif cf_wiki == "down" and gc_wiki == "down":
-        mode = "outage"
-
-    elif cf_down or cf_slow:
-        if gc_normal:
-            mode = (
-                "failover"
-                if cf_down
-                else "slow_failover"
-            )
-
-        elif gc_wiki_available:
-            mode = "partial_alt"
-
-        else:
-            mode = "primary_down"
-
-    else:
-        mode = "unknown"
-
-    # 국내 지역별 접속 상태 반영
     regional_path = Path(
         os.environ.get("RUNNER_TEMP", "/tmp")
     ) / "jwiki-regional.json"
 
     regional = read_json(regional_path, {})
 
-    regional_time = parse_time(
-        regional.get("updated_at")
-    )
+    if fresh:
+        mode = evaluate(
+            services,
+            regional,
+            state,
+            NOW,
+            new_sample,
+            gap
+        )
+    else:
+        mode = "unknown"
 
-    regional_fresh = (
-        regional_time is not None
-        and abs(NOW - regional_time)
-        <= timedelta(minutes=3)
-    )
-
-    regional_valid = (
-        regional_fresh
-        and regional.get("valid_asns", 0) >= 2
-    )
-
-    if regional_valid and mode == "normal":
-        if regional.get("down_probes", 0) >= 1:
-            mode = "regional_down"
-
-        elif regional.get("slow_probes", 0) >= 1:
-            mode = "regional_slow"
-
-    # Discord 공지는 2회 연속 동일 상태 확인 후 발행
+    non_alert_modes = {
+        "unknown",
+        "regional_pending",
+        "regional_pending_no_alt"
+    }
 
     if new_sample:
-        gap = (
-            previous_time is not None
-            and measured - previous_time > MAX_GAP
-        )
-
         if gap:
             state["candidate_mode"] = None
             state["candidate_count"] = 0
@@ -413,7 +374,7 @@ def main():
 
         if (
             count >= REQUIRED_CHECKS
-            and mode != "unknown"
+            and mode not in non_alert_modes
         ):
             old_mode = state.get("announced_mode")
 
