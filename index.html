@@ -9,63 +9,51 @@
     <script src="assets/js/status.js" defer></script>
 </head>
 <body>
-    <header class="header">
-        <div class="container header-inner">
-            <a class="brand" href="./">
-                jWiki <span>Status</span>
-            </a>
-            <div class="header-actions">
-                <a href="https://jwiki.kr">제이위키</a>
-                <button id="theme-toggle" type="button">테마 변경</button>
-            </div>
-        </div>
-    </header>
-
     <main class="container">
         <section class="intro">
-            <h1>서비스 상태</h1>
+            <h1>제이위키 서비스 상태</h1>
             <p>제이위키의 실시간 운영 현황 및 인프라 상태를 확인할 수 있습니다.</p>
         </section>
 
         <div id="access-guidance"
-            class="access-guidance"
-            aria-live="polite">
+             class="access-guidance unknown"
+             aria-live="polite">
             접속 상태 확인 중
         </div>
 
-        <section id="overall" class="overall unknown">
-            <h2 id="overall-title">측정 대기 중</h2>
-            <p id="overall-description">모니터링 데이터를 불러오는 중입니다.</p>
-        </section>
-
-        <div class="updated" id="last-updated">마지막 측정: -</div>
+        <div class="updated" id="last-updated">
+            마지막 측정: -
+        </div>
 
         <section>
             <h2>서비스 운영 현황</h2>
             <div id="services" class="panel"></div>
         </section>
-        
+
         <section>
             <div class="section-heading">
                 <h2>CDN 응답 시간</h2>
-                <select id="chart-target">
-                    <option value="wiki">위키 문서</option>
-                    <option value="api">MediaWiki API</option>
+
+                <select id="chart-target" aria-label="측정 대상">
+                    <option value="wiki">제이위키</option>
                     <option value="community">커뮤니티</option>
-                    <option value="static">정적 이미지</option>
                 </select>
-                <select id="chart-period">
+
+                <select id="chart-period" aria-label="측정 기간">
                     <option value="24">최근 24시간</option>
                     <option value="168">최근 7일</option>
                     <option value="720">최근 30일</option>
                 </select>
             </div>
+
             <div class="panel chart-panel">
                 <div class="legend">
                     <span class="cf-legend">Cloudflare</span>
                     <span class="gc-legend">Gcore</span>
                 </div>
+
                 <canvas id="response-chart"></canvas>
+
                 <p class="muted">
                     외부 모니터링 서버에서 측정한 HTTP 응답 시간입니다.
                     한국 이용자의 실제 접속 속도와 다를 수 있습니다.
@@ -74,16 +62,12 @@
         </section>
 
         <section>
-            <div class="section-heading">
-                <h2>제이위키 접속 장애 이력</h2>
-                <a href="/rss.xml">RSS</a>
-            </div>
+            <h2>제이위키 접속 장애 이력</h2>
 
             <div id="access-alerts" class="panel"></div>
 
             <p class="muted">
-                최근 90일간 자동 확인된 접속 장애 및
-                정상화 내역입니다.
+                최근 90일간 자동 확인된 접속 장애 및 정상화 내역입니다.
             </p>
         </section>
 
@@ -109,12 +93,15 @@
     </main>
 
     <footer class="container footer">
-        <p>jWiki Service Status</p>
-        <p>
-            <a href="https://jwiki.kr">기본 접속</a> ·
-            <a href="https://alt.jwiki.kr">대체 접속</a> ·
-        </p>
         <p>모든 시각은 한국 표준시(KST)를 기준으로 표시됩니다.</p>
     </footer>
+
+    <button id="theme-toggle"
+            class="theme-floating"
+            type="button"
+            aria-label="다크 모드로 전환"
+            title="다크 모드로 전환">
+        다크 모드
+    </button>
 </body>
 </html>

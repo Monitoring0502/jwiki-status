@@ -94,8 +94,44 @@ async function loadJSON(path, fallback) {
 function setTheme(theme) {
     document.documentElement.dataset.theme = theme;
 
-    $("theme-toggle").textContent =
-        theme === "dark" ? "라이트 모드" : "다크 모드";
+    const button = $("theme-toggle");
+    const isDark = theme === "dark";
+
+    const label = isDark
+        ? "라이트 모드로 전환"
+        : "다크 모드로 전환";
+
+    button.setAttribute("aria-label", label);
+    button.setAttribute("title", label);
+
+    button.innerHTML = isDark
+        ? `<svg width="23" height="23"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                aria-hidden="true">
+                <circle cx="12" cy="12" r="4"/>
+                <path d="M12 2v2M12 20v2
+                         M2 12h2M20 12h2
+                         M4.93 4.93l1.42 1.42
+                         M17.65 17.65l1.42 1.42
+                         M4.93 19.07l1.42-1.42
+                         M17.65 6.35l1.42-1.42"/>
+           </svg>`
+        : `<svg width="23" height="23"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true">
+                <path d="M20.9 13.35
+                         A9 9 0 0 1 10.65 3.1
+                         A9 9 0 1 0 20.9 13.35Z"/>
+           </svg>`;
 
     drawChart();
 }
@@ -199,7 +235,6 @@ function renderServices() {
         $("services").innerHTML =
             '<div class="empty">측정 기록이 없습니다.</div>';
 
-        renderOverall([]);
         return;
     }
 
@@ -309,43 +344,6 @@ function renderServices() {
         </div>
     `).join("");
 
-    const expectedIds = groups.flatMap(g => g.ids);
-
-    renderOverall(expectedIds.map(id => {
-        const service = services.find(s => s.id === id);
-        return expired || !service ? "unknown" : service.status;
-    }));
-}
-
-function renderOverall(states) {
-    let state = "unknown";
-    let title = "측정 대기 중";
-    let description = "최신 운영 상태를 확인할 수 없습니다.";
-
-    if (states.includes("down")) {
-        state = states.every(s => s === "down")
-            ? "down" : "degraded";
-
-        title = state === "down"
-            ? "서비스 접속 장애"
-            : "일부 서비스 접속 장애";
-
-        description = "일부 또는 전체 서비스에서 접속 오류가 감지됐습니다.";
-
-    } else if (states.includes("degraded")) {
-        state = "degraded";
-        title = "일부 서비스 성능 저하";
-        description = "평소보다 긴 응답 시간이 감지됐습니다.";
-
-    } else if (states.length && states.every(s => s === "operational")) {
-        state = "operational";
-        title = "모든 서비스 정상 운영 중";
-        description = "최근 외부 측정에서 모든 서비스가 정상 응답했습니다.";
-    }
-
-    $("overall").className = "overall " + state;
-    $("overall-title").textContent = title;
-    $("overall-description").textContent = description;
 }
 
 function safeLink(value) {
@@ -556,9 +554,7 @@ function drawChart() {
 
     const targets = {
         wiki: ["cloudflare", "gcore"],
-        api: ["mediawiki", "mediawiki_gcore"],
-        community: ["rhymix", "rhymix_gcore"],
-        static: ["static_cf", "static_gc"]
+        community: ["rhymix", "rhymix_gcore"]
     };
 
     const ids = targets[$("chart-target").value]
@@ -669,7 +665,11 @@ function drawChart() {
 function renderGuidance() {
     const box = $("access-guidance");
 
-    const expired = stale(guidanceData.updated_at);
+    const expired =
+        stale(guidanceData.updated_at) ||
+        stale(statusData.updated_at);
+
+    const services = statusData.services || [];
 
     const validModes = [
         "normal",
@@ -683,43 +683,71 @@ function renderGuidance() {
             ? guidanceData.mode
             : "unknown";
 
-    const title = mode === "unknown"
-        ? "현재 접속 상태 확인 중"
-        : guidanceData.title;
+    let visualState = mode;
+    let title = "현재 접속 상태 확인 중";
+    let message = "최신 접속 상태를 확인하고 있습니다.";
 
-    const message = mode === "unknown"
-        ? "최신 접속 상태를 확인할 수 없습니다."
-        : guidanceData.message;
+    if (mode === "normal") {
+        const ids = [
+            "cloudflare",
+            "gcore",
+            "rhymix",
+            "rhymix_gcore"
+        ];
 
-    const links = {
-        normal: "https://jwiki.kr",
-        failover: "https://alt.jwiki.kr"
-    };
+        const states = ids.map(id =>
+            services.find(s => s.id === id)?.status || "unknown"
+        );
 
-    const url = links[mode];
+        if (states.includes("down")) {
+            visualState = "partial";
+            title = "일부 서비스 접속 장애";
+            message = "기본 위키 주소(jwiki.kr)는 정상적으로 이용할 수 있습니다.";
+        } else if (states.includes("degraded")) {
+            visualState = "partial";
+            title = "일부 서비스 응답 지연";
+            message = "기본 위키 주소(jwiki.kr)를 이용할 수 있습니다.";
+        } else if (states.includes("unknown")) {
+            visualState = "partial";
+            title = "일부 서비스 상태 미확인";
+            message = "기본 위키 주소(jwiki.kr)는 정상적으로 응답하고 있습니다.";
+        } else {
+            title = "모든 서비스 정상 운영 중";
+            message = "기본 접속 주소(jwiki.kr)를 정상적으로 이용하실 수 있습니다.";
+        }
 
-    const buttonLabel = mode === "failover"
-        ? "대체 주소로 접속"
-        : "제이위키 접속";
+    } else if (mode === "failover") {
+        title = "기본 접속 주소 장애";
+        message = "정상화될 때까지 대체 접속 주소(alt.jwiki.kr)를 이용해 주시기 바랍니다.";
 
-    box.className = "access-guidance " + mode;
+    } else if (mode === "outage") {
+        title = "제이위키 접속 장애";
+        message = "현재 기본 주소와 대체 주소 모두 이용이 어렵습니다.";
+
+    } else if (mode === "primary_down") {
+        title = "기본 접속 주소 장애";
+        message = "대체 접속 주소의 정상 여부를 확인하고 있습니다.";
+    }
+
+    box.className = "access-guidance " + visualState;
 
     box.innerHTML = `
         <div class="guidance-content">
             <div class="guidance-title">
                 ${escapeHTML(title)}
             </div>
+
             <div class="guidance-message">
                 ${escapeHTML(message)}
             </div>
         </div>
 
-        ${url ? `
+        ${mode === "failover" ? `
             <a class="guidance-link"
-               href="${url}"
+               href="https://alt.jwiki.kr"
                target="_blank"
                rel="noopener noreferrer">
-                ${buttonLabel}
+                대체 주소로 접속
             </a>
         ` : ""}
     `;

@@ -654,3 +654,220 @@ section {
     outline: 2px solid #880e4f;
     outline-offset: -2px;
 }
+
+/* =========================================
+   공개 상태 페이지 레이아웃 개선
+   ========================================= */
+
+.intro {
+    padding-top: 40px;
+    margin-bottom: 24px;
+}
+
+.access-guidance {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 20px;
+    padding: 24px 26px;
+    margin: 0 0 6px;
+    border: 0;
+    border-radius: 8px;
+    color: #fff;
+    box-shadow: none;
+}
+
+.access-guidance.normal {
+    background: #21835b;
+}
+
+.access-guidance.failover,
+.access-guidance.primary_down,
+.access-guidance.partial {
+    background: #9c6814;
+}
+
+.access-guidance.outage {
+    background: #bc3d3d;
+}
+
+.access-guidance.unknown {
+    background: #626a77;
+}
+
+.guidance-content {
+    flex: 1;
+    min-width: 0;
+}
+
+.guidance-title {
+    margin: 0;
+    color: #fff;
+    font-size: 23px;
+    font-weight: 700;
+    line-height: 1.4;
+}
+
+.guidance-message {
+    margin: 8px 0 0;
+    color: rgba(255, 255, 255, .95);
+    font-size: 14px;
+    line-height: 1.65;
+}
+
+.access-guidance.failover .guidance-link {
+    display: inline-block;
+    flex-shrink: 0;
+    padding: 12px 18px;
+    background: #fff;
+    border: 0;
+    border-radius: 6px;
+    color: #8b5c14 !important;
+    font-weight: 600;
+    text-decoration: none;
+    text-align: center;
+}
+
+#last-updated {
+    margin-top: 6px;
+    margin-bottom: 32px;
+}
+
+
+/* 제목과 내용 간격 */
+
+.section-heading {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 16px;
+}
+
+.section-heading h2 {
+    margin: 0 auto 0 0;
+}
+
+#access-alerts {
+    margin-top: 16px;
+}
+
+#access-alerts + .muted {
+    margin-top: 10px;
+}
+
+
+/* 화면 우측 하단 테마 전환 버튼 */
+
+#theme-toggle.theme-floating {
+    position: fixed;
+    right: 24px;
+    bottom: 24px;
+    z-index: 1000;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+
+    width: 48px;
+    height: 48px;
+
+    margin: 0;
+    padding: 0;
+
+    background: var(--surface);
+    color: var(--text);
+
+    border: 1px solid var(--border);
+    border-radius: 50%;
+
+    box-shadow: 0 3px 14px rgba(0, 0, 0, .14);
+    cursor: pointer;
+
+    transition:
+        transform .15s ease,
+        box-shadow .15s ease,
+        background-color .15s ease;
+}
+
+#theme-toggle.theme-floating::before,
+#theme-toggle.theme-floating::after {
+    content: none;
+}
+
+#theme-toggle.theme-floating:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 5px 18px rgba(0, 0, 0, .2);
+}
+
+#theme-toggle.theme-floating:active {
+    transform: translateY(0);
+}
+
+#theme-toggle.theme-floating:focus-visible {
+    outline: 2px solid var(--primary);
+    outline-offset: 3px;
+}
+
+#theme-toggle.theme-floating svg {
+    display: block;
+    pointer-events: none;
+}
+
+
+/* 하단 영역 */
+
+.footer {
+    padding-top: 20px;
+    padding-bottom: 80px;
+}
+
+
+/* 모바일 대응 */
+
+@media (max-width: 600px) {
+    .intro {
+        padding-top: 24px;
+        margin-bottom: 20px;
+    }
+
+    .intro h1 {
+        font-size: 26px;
+    }
+
+    .access-guidance {
+        flex-direction: column;
+        align-items: stretch;
+        padding: 20px;
+        gap: 14px;
+    }
+
+    .guidance-title {
+        font-size: 20px;
+    }
+
+    .guidance-message {
+        font-size: 13px;
+    }
+
+    .section-heading {
+        gap: 8px;
+        margin-bottom: 14px;
+    }
+
+    .section-heading h2 {
+        flex-basis: 100%;
+    }
+
+    .section-heading select {
+        flex: 1;
+        min-width: 0;
+    }
+
+    #theme-toggle.theme-floating {
+        right: 16px;
+        bottom: calc(16px + env(safe-area-inset-bottom, 0px));
+        width: 44px;
+        height: 44px;
+    }
+}
