@@ -1,10 +1,10 @@
 {
-  "updated_at": "2026-11-27T20:57:22.632501+00:00",
+  "updated_at": "2026-11-27T21:07:28.919404+00:00",
   "providers": [
     {
       "name": "Cloudflare",
-      "status": "minor",
-      "description": "Partially Degraded Service",
+      "status": "under_maintenance",
+      "description": "동아시아 노드 및 CDN 관련 공식 상태",
       "url": "https://www.cloudflarestatus.com",
       "components": [
         {
@@ -16,24 +16,8 @@
           "status": "operational"
         },
         {
-          "name": "Network",
-          "status": "operational"
-        },
-        {
-          "name": "Cloud Network Interconnect (CNI)",
-          "status": "operational"
-        },
-        {
           "name": "Hong Kong - (HKG)",
           "status": "under_maintenance"
-        },
-        {
-          "name": "Cloudflare Network Firewall",
-          "status": "operational"
-        },
-        {
-          "name": "China Network",
-          "status": "operational"
         },
         {
           "name": "Osaka, Japan - (KIX)",
@@ -48,21 +32,32 @@
           "status": "operational"
         }
       ],
-      "updated_at": "2026-11-27T20:57:22.632501+00:00"
+      "updated_at": "2026-11-27T21:07:28.919404+00:00"
     },
     {
       "name": "Gcore",
-      "status": "up",
-      "description": "공식 전체 서비스 상태",
+      "status": "operational",
+      "description": "전체 공식 서비스 상태 · CDN 이외 제품 포함",
       "url": "https://status.gcore.com",
-      "updated_at": "2026-11-27T20:57:22.632501+00:00"
+      "components": [],
+      "updated_at": "2026-11-27T21:07:28.919404+00:00"
     },
     {
       "name": "Vultr Tokyo",
-      "status": "unknown",
-      "description": "도쿄 리전 공식 공지 확인",
+      "status": "operational",
+      "description": "도쿄 리전 및 공통 서비스 공식 공지 기준",
       "url": "https://status.vultr.com",
-      "updated_at": "2026-11-27T20:57:22.632501+00:00"
+      "components": [
+        {
+          "name": "Tokyo",
+          "status": "operational"
+        },
+        {
+          "name": "공통 서비스",
+          "status": "operational"
+        }
+      ],
+      "updated_at": "2026-11-27T21:07:28.919404+00:00"
     }
   ],
   "maintenance": [
