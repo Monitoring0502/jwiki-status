@@ -24,4 +24,25 @@ jobs:
         env:
           GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
           REGIONAL_DEBUG: '1'
-        run: python scripts/globalping.py
+        run: python -u scripts/globalping.py
+
+      - name: Verify measurement output
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          from pathlib import Path
+
+          path = Path(os.environ["RUNNER_TEMP"]) / "jwiki-regional.json"
+
+          if not path.is_file():
+              raise SystemExit("Regional output missing")
+
+          data = json.loads(path.read_text())
+
+          print("Valid probes:", data["valid_probes"])
+          print("Valid ASNs:", data["valid_asns"])
+          print("Affected probes:", data["affected_probes"])
+          print("Slow probes:", data["slow_probes"])
+          print("Down probes:", data["down_probes"])
+          PY

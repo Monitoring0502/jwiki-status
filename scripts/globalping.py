@@ -291,6 +291,31 @@ def main():
         ):
             results[service_id] = rows
 
+    if os.environ.get("REGIONAL_DEBUG") == "1":
+        print("\n===== Measurement summary =====", flush=True)
+
+        for target in TARGETS:
+            sid = target["id"]
+            rows = results.get(sid, [])
+
+            print(
+                sid,
+                "Total:", len(rows),
+                "Valid:", sum(
+                    r["status"] in (
+                        "operational", "degraded", "down"
+                    )
+                    for r in rows
+                ),
+                flush=True
+            )
+
+        if any(
+            not results.get(target["id"])
+            for target in TARGETS
+        ):
+            raise SystemExit("Incomplete regional measurement")
+
     # 국내 측정 결과만 장애 자동 판정에 사용
     def probe_key(row):
         return (
