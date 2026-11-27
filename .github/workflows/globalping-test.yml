@@ -23,4 +23,5 @@ jobs:
       - name: Test regional connectivity
         env:
           GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
+          REGIONAL_DEBUG: '1'
         run: python scripts/globalping.py
