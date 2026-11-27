@@ -9,9 +9,10 @@
     "count": 2,
     "confirmed": "up"
   },
-  "last_measurement": "2026-11-27T22:47:29.007731+00:00",
+  "last_measurement": "2026-11-27T23:00:47.179753+00:00",
   "mode": "normal",
   "announced_mode": "normal",
   "candidate_mode": "normal",
-  "candidate_count": 2
+  "candidate_count": 2,
+  "regional_pending": {}
 }
