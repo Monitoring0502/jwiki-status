@@ -39,9 +39,12 @@ const dateKey = date =>
     }).format(new Date(date));
 
 function escapeHTML(value) {
-    const el = document.createElement("div");
-    el.textContent = String(value ?? "");
-    return el.innerHTML;
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
 }
 
 function formatDate(value) {
@@ -183,7 +186,6 @@ function dailyStatus(id) {
 
 function renderServices() {
     const services = statusData.services || [];
-
     const expired = stale(statusData.updated_at);
 
     $("last-updated").textContent =
@@ -199,34 +201,73 @@ function renderServices() {
         return;
     }
 
-    const states = [];
+    const groups = [
+        {
+            name: "위키 문서",
+            ids: ["cloudflare", "gcore"]
+        },
+        {
+            name: "MediaWiki API",
+            ids: ["mediawiki", "mediawiki_gcore"]
+        },
+        {
+            name: "커뮤니티",
+            ids: ["rhymix", "rhymix_gcore"]
+        },
+        {
+            name: "정적 이미지",
+            ids: ["static_cf", "static_gc"]
+        }
+    ];
 
-    $("services").innerHTML = services.map(s => {
+    function renderCard(s, index) {
+        if (!s) {
+            return '<div class="service">측정 대기 중</div>';
+        }
+
         const state = expired ? "unknown" : s.status;
-
-        states.push(state);
+        const cdn = index === 0 ? "Cloudflare" : "Gcore";
+        const valid = !expired &&
+            ["operational", "degraded"].includes(state);
 
         const m = calculateMetrics(s.id, 2160);
         const recent = calculateMetrics(s.id, 24);
 
-        const uptime = m.uptime === null
-            ? "-"
-            : m.uptime.toFixed(2) + "%";
+        const samples = history
+            .filter(row =>
+                new Date(row.time).getTime() >=
+                Date.now() - 86400000
+            )
+            .map(row => row.services?.[s.id])
+            .filter(v =>
+                v &&
+                ["operational", "degraded"].includes(v.status) &&
+                Number.isFinite(v.ms)
+            )
+            .map(v => v.ms)
+            .sort((a, b) => a - b);
+
+        function percentile(p) {
+            if (!samples.length) return null;
+
+            return samples[
+                Math.max(0, Math.ceil(samples.length * p) - 1)
+            ];
+        }
 
         return `
-            <div class="service">
+            <div class="service cdn-card">
                 <div class="service-top">
-                    <div>
-                        <div class="service-name">
-                            ${escapeHTML(s.name)}
-                        </div>
-                        <div class="service-url">
-                            ${escapeHTML(s.url.split("/")[2])}
-                        </div>
-                    </div>
+                    <span class="cdn-name ${index === 0 ? "cf" : "gc"}">
+                        ${cdn}
+                    </span>
                     <span class="state ${escapeHTML(state)}">
                         ${escapeHTML(labels[state] || state)}
                     </span>
+                </div>
+
+                <div class="response-large">
+                    ${valid ? formatMs(s.response_ms) : "-"}
                 </div>
 
                 <div class="uptime-bar">
@@ -235,30 +276,99 @@ function renderServices() {
 
                 <div class="uptime-labels">
                     <span>90일 전</span>
-                    <span>가동률 ${uptime}</span>
+                    <span>
+                        ${m.uptime === null
+                            ? "-"
+                            : m.uptime.toFixed(2) + "%"}
+                    </span>
                     <span>오늘</span>
                 </div>
 
-                <div class="metrics">
-                    <span>현재
-                        <strong>
-                            ${expired ? "-" : formatMs(s.response_ms)}
-                        </strong>
-                    </span>
-                    <span>24시간 평균
-                        <strong>${formatMs(recent.avg)}</strong>
-                    </span>
-                    <span>24시간 최대
-                        <strong>${formatMs(recent.max)}</strong>
-                    </span>
-                    <span>HTTP
-                        <strong>${expired ? "-" : s.http_code ?? "-"}</strong>
-                    </span>
+                <div class="sample-count">
+                    가동률 산정 표본 ${m.count}회
                 </div>
-            </div>`;
-    }).join("");
 
-    renderOverall(states);
+                <div class="detail-grid">
+                    <span>24시간 평균</span>
+                    <strong>${formatMs(recent.avg)}</strong>
+
+                    <span>24시간 최대</span>
+                    <strong>${formatMs(recent.max)}</strong>
+
+                    <span>p50</span>
+                    <strong>${formatMs(percentile(.50))}</strong>
+
+                    <span>p95</span>
+                    <strong>${formatMs(percentile(.95))}</strong>
+
+                    <span>p99</span>
+                    <strong>${formatMs(percentile(.99))}</strong>
+
+                    <span>HTTP 상태</span>
+                    <strong>${expired ? "-" : s.http_code ?? "-"}</strong>
+                </div>
+
+                <details class="connection-details">
+                    <summary>세부 응답 시간</summary>
+
+                    <div class="detail-grid">
+                        <span>DNS 조회</span>
+                        <strong>${valid ? formatMs(s.dns_ms) : "-"}</strong>
+
+                        <span>TCP 연결</span>
+                        <strong>${valid ? formatMs(s.tcp_ms) : "-"}</strong>
+
+                        <span>TLS 연결</span>
+                        <strong>${valid ? formatMs(s.tls_ms) : "-"}</strong>
+
+                        <span>응답 대기</span>
+                        <strong>${valid ? formatMs(s.wait_ms) : "-"}</strong>
+
+                        <span>TTFB</span>
+                        <strong>${valid ? formatMs(s.ttfb_ms) : "-"}</strong>
+
+                        <span>다운로드</span>
+                        <strong>${valid ? formatMs(s.download_ms) : "-"}</strong>
+
+                        <span>CDN 캐시</span>
+                        <strong>${valid
+                            ? escapeHTML(s.cache_status || "미제공")
+                            : "-"}</strong>
+
+                        <span>CDN 노드</span>
+                        <strong>${valid
+                            ? escapeHTML(s.edge || "미확인")
+                            : "-"}</strong>
+
+                        <span>HTTP 버전</span>
+                        <strong>${valid
+                            ? escapeHTML(s.http_version || "-")
+                            : "-"}</strong>
+                    </div>
+                </details>
+            </div>`;
+    }
+
+    $("services").innerHTML = groups.map(group => `
+        <div class="service-group">
+            <h3>${escapeHTML(group.name)}</h3>
+            <div class="cdn-grid">
+                ${group.ids.map((id, index) =>
+                    renderCard(
+                        services.find(s => s.id === id),
+                        index
+                    )
+                ).join("")}
+            </div>
+        </div>
+    `).join("");
+
+    const expectedIds = groups.flatMap(g => g.ids);
+
+    renderOverall(expectedIds.map(id => {
+        const service = services.find(s => s.id === id);
+        return expired || !service ? "unknown" : service.status;
+    }));
 }
 
 function renderOverall(states) {
@@ -450,9 +560,19 @@ function drawChart() {
     const end = Date.now();
     const start = end - hours * 3600000;
 
+    const targets = {
+        wiki: ["cloudflare", "gcore"],
+        api: ["mediawiki", "mediawiki_gcore"],
+        community: ["rhymix", "rhymix_gcore"],
+        static: ["static_cf", "static_gc"]
+    };
+
+    const ids = targets[$("chart-target").value]
+        || targets.wiki;
+
     const series = [
-        { id: "cloudflare", color: "#f48120" },
-        { id: "gcore", color: "#4285d4" }
+        { id: ids[0], color: "#f48120" },
+        { id: ids[1], color: "#4285d4" }
     ];
 
     const records = history.filter(
@@ -586,6 +706,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     $("chart-period").addEventListener("change", drawChart);
+    $("chart-target").addEventListener("change", drawChart);
     window.addEventListener("resize", drawChart);
 
     refresh();

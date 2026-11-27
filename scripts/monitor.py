@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 from concurrent.futures import ThreadPoolExecutor
+from urllib.parse import urlsplit, urlunsplit, quote
 
 DATA = Path("data")
 DATA.mkdir(exist_ok=True)
@@ -14,23 +15,59 @@ STAMP = NOW.isoformat()
 SERVICES = [
     {
         "id": "cloudflare",
-        "name": "제이위키 (Cloudflare)",
-        "url": "https://jwiki.kr/wiki/index.php"
+        "name": "위키 문서 (Cloudflare)",
+        "url": "https://jwiki.kr/wiki/index.php",
+        "cdn": "cloudflare",
+        "category": "wiki"
     },
     {
         "id": "gcore",
-        "name": "제이위키 (Gcore)",
-        "url": "https://alt.jwiki.kr/wiki/index.php"
+        "name": "위키 문서 (Gcore)",
+        "url": "https://alt.jwiki.kr/wiki/index.php",
+        "cdn": "gcore",
+        "category": "wiki"
     },
     {
         "id": "mediawiki",
-        "name": "MediaWiki API",
-        "url": "https://jwiki.kr/wiki/api.php?action=query&meta=siteinfo&format=json"
+        "name": "MediaWiki API (Cloudflare)",
+        "url": "https://jwiki.kr/wiki/api.php?action=query&meta=siteinfo&format=json",
+        "cdn": "cloudflare",
+        "category": "api"
+    },
+    {
+        "id": "mediawiki_gcore",
+        "name": "MediaWiki API (Gcore)",
+        "url": "https://alt.jwiki.kr/wiki/api.php?action=query&meta=siteinfo&format=json",
+        "cdn": "gcore",
+        "category": "api"
     },
     {
         "id": "rhymix",
-        "name": "제이위키 커뮤니티",
-        "url": "https://jwiki.kr/rhymix/"
+        "name": "커뮤니티 (Cloudflare)",
+        "url": "https://jwiki.kr/rhymix/",
+        "cdn": "cloudflare",
+        "category": "community"
+    },
+    {
+        "id": "rhymix_gcore",
+        "name": "커뮤니티 (Gcore)",
+        "url": "https://alt.jwiki.kr/rhymix/",
+        "cdn": "gcore",
+        "category": "community"
+    },
+    {
+        "id": "static_cf",
+        "name": "정적 이미지 (Cloudflare)",
+        "url": "https://jwiki.kr/wiki/images/3/37/한국어방언_지도.png",
+        "cdn": "cloudflare",
+        "category": "static"
+    },
+    {
+        "id": "static_gc",
+        "name": "정적 이미지 (Gcore)",
+        "url": "https://alt.jwiki.kr/wiki/images/3/37/한국어방언_지도.png",
+        "cdn": "gcore",
+        "category": "static"
     }
 ]
 
@@ -49,6 +86,16 @@ def write_json(path, data):
     )
     temp.replace(path)
 
+def encode_url(url):
+    parts = urlsplit(url)
+
+    return urlunsplit((
+        parts.scheme,
+        parts.netloc,
+        quote(parts.path, safe="/%:"),
+        parts.query,
+        parts.fragment
+    ))
 
 def check(service):
     result = {
@@ -59,11 +106,7 @@ def check(service):
         "response_ms": None
     }
 
-    fmt = (
-        "%{http_code} %{time_namelookup} "
-        "%{time_connect} %{time_appconnect} "
-        "%{time_starttransfer} %{time_total}"
-    )
+    fmt = "%{json}"
 
     command = [
         "curl",
@@ -75,8 +118,9 @@ def check(service):
         "--header",
         "X-JWiki-Monitor-Token: " + os.environ["MONITOR_TOKEN"],
         "--output", "/dev/null",
-        "--write-out", fmt,
-        service["url"]
+        "--write-out",
+        fmt + "\n%header{cf-cache-status}\n%header{cache}\n%header{x-cache}\n%header{cf-ray}",
+        encode_url(service["url"])
     ]
 
     try:
@@ -87,14 +131,20 @@ def check(service):
             timeout=20
         )
 
-        parts = proc.stdout.strip().split()
+        lines = proc.stdout.split("\n")
+        info = json.loads(lines[0])
 
-        if len(parts) != 6:
-            result["status"] = "down"
-            return result
+        code = int(info.get("http_code", 0))
+        dns = float(info.get("time_namelookup", 0))
+        connect = float(info.get("time_connect", 0))
+        tls = float(info.get("time_appconnect", 0))
+        ttfb = float(info.get("time_starttransfer", 0))
+        total = float(info.get("time_total", 0))
 
-        code = int(parts[0])
-        dns, connect, tls, ttfb, total = map(float, parts[1:])
+        cf_cache = lines[1].strip() if len(lines) > 1 else ""
+        gc_cache = lines[2].strip() if len(lines) > 2 else ""
+        x_cache = lines[3].strip() if len(lines) > 3 else ""
+        cf_ray = lines[4].strip() if len(lines) > 4 else ""
 
         result.update({
             "http_code": code,
@@ -102,7 +152,13 @@ def check(service):
             "dns_ms": round(dns * 1000),
             "tcp_ms": round(max(0, connect - dns) * 1000),
             "tls_ms": round(max(0, tls - connect) * 1000),
-            "ttfb_ms": round(ttfb * 1000)
+            "ttfb_ms": round(ttfb * 1000),
+            "wait_ms": round(max(0, ttfb - tls) * 1000),
+            "download_ms": round(max(0, total - ttfb) * 1000),
+            "cache_status": cf_cache or gc_cache or x_cache or None,
+            "edge": cf_ray.rsplit("-", 1)[-1] if cf_ray else None,
+            "http_version": info.get("http_version"),
+            "size_bytes": info.get("size_download")
         })
 
         if code in (401, 403, 429):
@@ -139,7 +195,15 @@ def main():
             item["id"]: {
                 "status": item["status"],
                 "ms": item["response_ms"],
-                "code": item["http_code"]
+                "code": item["http_code"],
+                "dns": item.get("dns_ms"),
+                "tcp": item.get("tcp_ms"),
+                "tls": item.get("tls_ms"),
+                "ttfb": item.get("ttfb_ms"),
+                "wait": item.get("wait_ms"),
+                "download": item.get("download_ms"),
+                "cache": item.get("cache_status"),
+                "edge": item.get("edge")
             }
             for item in results
         }
