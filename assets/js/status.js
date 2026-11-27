@@ -4,6 +4,7 @@ let statusData = {};
 let history = [];
 let providerData = {};
 let notices = [];
+let originData = {};
 
 const $ = id => document.getElementById(id);
 
@@ -672,16 +673,54 @@ function drawChart() {
     }
 }
 
+function renderOrigin() {
+    const services = originData.services || [];
+    const expired = stale(originData.updated_at);
+
+    $("origin-updated").textContent =
+        "마지막 원본 측정: " +
+        formatDate(originData.updated_at) +
+        (expired ? " · 최신 상태 미확인" : "");
+
+    if (!services.length) {
+        $("origin-services").innerHTML =
+            '<div class="empty">원본 측정 대기 중</div>';
+        return;
+    }
+
+    $("origin-services").innerHTML = services.map(s => {
+        const state = expired ? "unknown" : s.status;
+
+        return `
+            <div class="origin-row">
+                <div class="origin-name">
+                    <span class="origin-dot ${escapeHTML(state)}"></span>
+                    <strong>${escapeHTML(s.name)}</strong>
+                </div>
+
+                <div class="origin-time">
+                    ${expired ? "-" : formatMs(s.response_ms)}
+                </div>
+
+                <span class="state ${escapeHTML(state)}">
+                    ${escapeHTML(labels[state] || state)}
+                </span>
+            </div>`;
+    }).join("");
+}
+
 async function refresh() {
-    [statusData, history, providerData, notices] =
+    [statusData, history, providerData, notices, originData] =
         await Promise.all([
             loadJSON("data/status.json", {}),
             loadJSON("data/history.json", []),
             loadJSON("data/providers.json", {}),
-            loadJSON("data/notices.json", [])
+            loadJSON("data/notices.json", []),
+            loadJSON("data/origin.json", {})
         ]);
 
     renderServices();
+    renderOrigin();
     renderProviders();
     renderNotices();
     drawChart();
