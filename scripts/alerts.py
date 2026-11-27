@@ -18,6 +18,7 @@ SITE = "https://status.jwiki.kr"
 PRIMARY = "https://jwiki.kr"
 ALTERNATIVE = "https://alt.jwiki.kr"
 
+KST = timezone(timedelta(hours=9))
 NOW = datetime.now(timezone.utc)
 
 REQUIRED_CHECKS = 2
@@ -188,7 +189,7 @@ def generate_rss(events):
     ET.SubElement(channel, "ttl").text = "5"
 
     ET.SubElement(channel, "lastBuildDate").text = (
-        format_datetime(NOW, usegmt=True)
+        format_datetime(NOW.astimezone(KST))
     )
 
     for event in reversed(events[-30:]):
@@ -225,8 +226,7 @@ def generate_rss(events):
 
         ET.SubElement(item, "pubDate").text = (
             format_datetime(
-                published.astimezone(timezone.utc),
-                usegmt=True
+                published.astimezone(KST)
             )
         )
 
