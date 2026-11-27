@@ -13,9 +13,18 @@ SLOW_MS = 2500
 POLL_TIMEOUT = 45
 
 LOCATIONS = [
-    {"country": "KR", "limit": 3},
-    {"country": "JP", "city": "Tokyo", "limit": 1},
-    {"country": "HK", "limit": 1}
+    {
+        "magic": "South Korea+eyeball-network",
+        "limit": 3
+    },
+    {
+        "magic": "Tokyo+eyeball-network",
+        "limit": 1
+    },
+    {
+        "magic": "Hong Kong+eyeball-network",
+        "limit": 1
+    }
 ]
 
 TARGETS = [
