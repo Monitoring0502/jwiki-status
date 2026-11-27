@@ -1,17 +1,29 @@
 import json
 import re
 import urllib.request
+
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
 
 DATA = Path("data")
 DATA.mkdir(exist_ok=True)
 
-NOW = datetime.now(timezone.utc).isoformat()
+NOW = datetime.now(timezone.utc)
+STAMP = NOW.isoformat()
 
-CF_URL = "https://www.cloudflarestatus.com"
-GC_URL = "https://status.gcore.com"
-VU_URL = "https://status.vultr.com"
+CF = "https://www.cloudflarestatus.com"
+GC = "https://status.gcore.com"
+VU = "https://status.vultr.com"
+
+REGIONS = (
+    r"seoul|incheon|busan|tokyo|osaka|hong kong"
+    r"|\bICN\b|\bPUS\b|\bNRT\b|\bKIX\b|\bHKG\b"
+)
+
+NETWORK = (
+    r"\bCDN\b|content delivery|network performance"
+    r"|network connectivity"
+)
 
 providers = []
 maintenance = []
@@ -22,48 +34,186 @@ def fetch(url):
     req = urllib.request.Request(
         url,
         headers={
-            "User-Agent": "jWiki-Status-Monitor/1.0",
+            "User-Agent": "jWiki-Status-Monitor/2.0",
             "Accept": "application/json"
         }
     )
 
-    with urllib.request.urlopen(req, timeout=20) as response:
-        return json.loads(response.read())
+    with urllib.request.urlopen(req, timeout=20) as res:
+        return json.loads(res.read())
 
 
-def relevant(text, pattern):
-    return bool(re.search(pattern, text, re.I))
+def matches(text, pattern):
+    return bool(re.search(pattern, str(text), re.I))
+
+
+def parse_date(value):
+    if not value:
+        return None
+
+    try:
+        result = datetime.fromisoformat(
+            str(value).replace("Z", "+00:00")
+        )
+
+        if result.tzinfo is None:
+            result = result.replace(tzinfo=timezone.utc)
+
+        return result
+
+    except (ValueError, TypeError):
+        return None
+
+
+def normalize_status(value):
+    key = re.sub(
+        r"[^a-z]",
+        "",
+        str(value).lower()
+    )
+
+    return {
+        "up": "operational",
+        "ok": "operational",
+        "operational": "operational",
+        "none": "operational",
+        "degradedperformance": "degraded",
+        "degraded": "degraded",
+        "partialoutage": "minor",
+        "majoroutage": "major",
+        "minor": "minor",
+        "major": "major",
+        "critical": "critical",
+        "down": "down",
+        "hasissues": "degraded",
+        "undermaintenance": "under_maintenance",
+        "someundermaintenance": "under_maintenance",
+        "notstartedyet": "scheduled",
+        "scheduled": "scheduled",
+        "inprogress": "in_progress",
+        "verifying": "monitoring",
+        "investigating": "investigating",
+        "identified": "identified",
+        "monitoring": "monitoring",
+        "ongoing": "investigating",
+        "resolved": "resolved",
+        "completed": "completed",
+        "ended": "ended",
+        "cancelled": "cancelled",
+        "canceled": "cancelled"
+    }.get(key, "unknown")
+
+
+def maintenance_status(start, end, original):
+    state = normalize_status(original)
+
+    if state in {
+        "completed", "resolved", "cancelled"
+    }:
+        return state
+
+    begin = parse_date(start)
+    finish = parse_date(end)
+
+    if begin and NOW < begin:
+        return "scheduled"
+
+    if begin and NOW >= begin:
+        if not finish or NOW < finish:
+            return "in_progress"
+
+    # 예정 종료 시간이 지났어도
+    # 공식 종료 확인 전에는 완료로 단정하지 않는다.
+    if state == "unknown":
+        return "unknown"
+
+    return state
+
+
+def add_provider(name, status, description, url, components):
+    providers.append({
+        "name": name,
+        "status": status,
+        "description": description,
+        "url": url,
+        "components": components,
+        "updated_at": STAMP
+    })
+
+
+def aggregate(components):
+    states = [
+        normalize_status(c.get("status"))
+        for c in components
+    ]
+
+    if not states:
+        return "unknown"
+
+    for state in [
+        "critical", "down", "major", "minor",
+        "degraded", "under_maintenance", "unknown"
+    ]:
+        if state in states:
+            return state
+
+    return "operational"
 
 
 def make_event(provider, raw, kind, base):
-    updates = raw.get("incident_updates") or raw.get("updates") or []
-    latest = updates[0] if updates else {}
+    updates = (
+        raw.get("incident_updates")
+        or raw.get("updates")
+        or []
+    )
+
+    latest = raw.get("lastUpdate") or (
+        updates[0] if updates else {}
+    )
 
     if not isinstance(latest, dict):
         latest = {}
 
+    start = (
+        raw.get("scheduled_for")
+        or raw.get("start")
+        or raw.get("startedAt")
+        or raw.get("created_at")
+        or raw.get("createdAt")
+    )
+
+    end = (
+        raw.get("scheduled_until")
+        or raw.get("end")
+        or raw.get("resolved_at")
+    )
+
+    if kind == "maintenance" and not end:
+        begin = parse_date(start)
+        duration = raw.get("duration")
+
+        if begin and isinstance(duration, (int, float)):
+            end = (
+                begin + timedelta(minutes=duration)
+            ).isoformat()
+
+    state = normalize_status(raw.get("status"))
+
+    if kind == "maintenance":
+        state = maintenance_status(
+            start, end, raw.get("status")
+        )
+
     return {
         "id": provider + ":" + str(
-            raw.get("id") or raw.get("name") or raw.get("title")
+            raw.get("id") or raw.get("name")
         ),
         "provider": provider,
         "type": kind,
         "title": raw.get("name") or raw.get("title") or "공식 공지",
-        "status": str(raw.get("status", "unknown")).lower(),
-        "start": (
-            raw.get("scheduled_for")
-            or raw.get("start")
-            or raw.get("startedAt")
-            or raw.get("startDate")
-            or raw.get("created_at")
-            or raw.get("createdAt")
-        ),
-        "end": (
-            raw.get("scheduled_until")
-            or raw.get("end")
-            or raw.get("endDate")
-            or raw.get("resolved_at")
-        ),
+        "status": state,
+        "start": start,
+        "end": end,
         "message": (
             latest.get("body")
             or latest.get("message")
@@ -76,69 +226,76 @@ def make_event(provider, raw, kind, base):
 
 
 def cloudflare():
-    data = fetch(CF_URL + "/api/v2/summary.json")
-
-    pattern = (
-        r"seoul|incheon|busan|tokyo|osaka|hong kong"
-        r"|\bICN\b|\bNRT\b|\bKIX\b|\bHKG\b"
-        r"|global|cdn|network"
-    )
+    data = fetch(CF + "/api/v2/summary.json")
 
     selected = [
-        c for c in data.get("components", [])
-        if relevant(c.get("name", ""), pattern)
+        c for c in data["components"]
+        if matches(c.get("name"), REGIONS)
+        or matches(c.get("name"), NETWORK)
     ]
 
-    providers.append({
-        "name": "Cloudflare",
-        "status": data.get("status", {}).get("indicator", "unknown"),
-        "description": data.get("status", {}).get("description", ""),
-        "url": CF_URL,
-        "components": [
-            {
-                "name": c.get("name"),
-                "status": c.get("status")
-            }
-            for c in selected
-        ],
-        "updated_at": NOW
-    })
+    components = [
+        {
+            "name": c["name"],
+            "status": normalize_status(c.get("status"))
+        }
+        for c in selected
+    ]
 
-    selected_ids = {c.get("id") for c in selected}
+    add_provider(
+        "Cloudflare",
+        aggregate(components),
+        "동아시아 노드 및 CDN 관련 공식 상태",
+        CF,
+        components
+    )
+
+    selected_ids = {
+        c["id"] for c in selected
+    }
 
     for key, target, kind in [
         ("incidents", incidents, "incident"),
-        ("scheduled_maintenances", maintenance, "maintenance")
+        (
+            "scheduled_maintenances",
+            maintenance,
+            "maintenance"
+        )
     ]:
         for item in data.get(key, []):
-            components = item.get("components", [])
+            affected = item.get("components") or []
 
-            if (
-                relevant(item.get("name", ""), pattern)
-                or any(c.get("id") in selected_ids for c in components)
-                or not components
-            ):
+            relevant = (
+                any(
+                    c.get("id") in selected_ids
+                    for c in affected
+                )
+                or matches(
+                    item.get("name"),
+                    REGIONS + "|" + NETWORK
+                )
+            )
+
+            if relevant:
                 target.append(
-                    make_event("Cloudflare", item, kind, CF_URL)
+                    make_event(
+                        "Cloudflare", item, kind, CF
+                    )
                 )
 
 
 def gcore():
-    data = fetch(GC_URL + "/v3/summary.json")
+    data = fetch(GC + "/v3/summary.json")
 
-    page = data.get("page") or {}
+    page = data["page"]
 
-    providers.append({
-        "name": "Gcore",
-        "status": str(
-            page.get("status") or data.get("status") or "unknown"
-        ).lower(),
-        "description": "공식 전체 서비스 상태",
-        "url": GC_URL,
-        "updated_at": NOW
-    })
-
-    pattern = r"cdn|content delivery|global|network|seoul|tokyo|hong kong"
+    add_provider(
+        "Gcore",
+        normalize_status(page.get("status")),
+        "전체 공식 서비스 상태 · CDN 이외 제품 포함",
+        GC,
+        []
+    )
 
     for key, target, kind in [
         ("activeIncidents", incidents, "incident"),
@@ -148,147 +305,270 @@ def gcore():
         for item in data.get(key, []):
             title = item.get("name") or item.get("title") or ""
 
-            if relevant(title, pattern):
+            if matches(
+                title,
+                r"\bCDN\b|content delivery|multiple services"
+            ):
                 target.append(
-                    make_event("Gcore", item, kind, GC_URL)
+                    make_event(
+                        "Gcore", item, kind, GC
+                    )
                 )
 
 
+def extract_vultr_date(message, label):
+    found = re.search(
+        label + r"\s*:\s*"
+        r"(\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2})"
+        r"\s*UTC",
+        message,
+        re.I
+    )
+
+    if not found:
+        return None
+
+    value = parse_date(found.group(1))
+
+    return value.isoformat() if value else None
+
+
 def vultr():
-    data = fetch(VU_URL + "/status.json")
+    data = fetch(VU + "/status.json")
 
-    found = []
+    tokyo = data["regions"]["nrt"]
 
-    def walk(obj, inherited_tokyo=False):
-        if isinstance(obj, list):
-            for child in obj:
-                walk(child, inherited_tokyo)
+    regional = tokyo["alerts"]
+    global_alerts = data.get("service_alerts", [])
 
-        elif isinstance(obj, dict):
-            location = str(
-                obj.get("location")
-                or obj.get("location_name")
-                or obj.get("region")
-                or ""
+    components = []
+
+    for alerts, scope in [
+        (regional, "Tokyo"),
+        (global_alerts, "공통 서비스")
+    ]:
+        events = {}
+
+        for item in alerts:
+            title = item.get("subject") or "Vultr 공식 공지"
+
+            entries = item.get("entries") or []
+
+            entries = sorted(
+                entries,
+                key=lambda e: e.get("updated_at") or "",
+                reverse=True
             )
 
-            tokyo = inherited_tokyo or relevant(
-                location, r"tokyo|\bnrt\b"
+            message = (
+                entries[0].get("message", "")
+                if entries else ""
             )
 
-            if tokyo:
-                found.append(obj)
+            full_message = "\n".join(
+                e.get("message", "") for e in entries
+            )
 
-            for key, value in obj.items():
-                if isinstance(value, (dict, list)):
-                    walk(
-                        value,
-                        tokyo or relevant(str(key), r"tokyo|\bnrt\b")
-                    )
+            start = extract_vultr_date(
+                full_message, "Start Time"
+            )
 
-    walk(data)
+            end = extract_vultr_date(
+                full_message, "End Time"
+            )
 
-    providers.append({
-        "name": "Vultr Tokyo",
-        "status": "unknown",
-        "description": (
-            "도쿄 리전 공식 공지 확인"
-            if found else
-            "도쿄 리전 데이터 미확인"
-        ),
-        "url": VU_URL,
-        "updated_at": NOW
-    })
+            is_maintenance = matches(
+                title + "\n" + full_message,
+                r"maintenance|scheduled upgrade"
+            )
 
-    for item in found:
-        title = item.get("title") or item.get("name")
-        message = item.get("message")
+            kind = (
+                "maintenance"
+                if is_maintenance
+                else "incident"
+            )
 
-        if not title and not message:
-            continue
+            state = normalize_status(item.get("status"))
 
-        if not title:
-            item = {**item, "title": str(message).splitlines()[0]}
+            if is_maintenance:
+                state = maintenance_status(
+                    start, end, item.get("status")
+                )
 
-        text = str(title) + " " + str(message)
+            event = {
+                "id": "Vultr Tokyo:" + str(
+                    item.get("id") or title
+                ),
+                "provider": "Vultr Tokyo",
+                "type": kind,
+                "title": "[" + scope + "] " + title,
+                "status": state,
+                "start": start or item.get("start_date"),
+                "end": end,
+                "message": message,
+                "url": VU
+            }
 
-        is_maintenance = relevant(
-            text, r"maintenance|upgrade|scheduled"
-        )
+            events[event["id"]] = event
 
-        target = maintenance if is_maintenance else incidents
-        kind = "maintenance" if is_maintenance else "incident"
+        active_states = []
 
-        target.append(
-            make_event("Vultr Tokyo", item, kind, VU_URL)
-        )
+        for event in events.values():
+            if event["type"] == "maintenance":
+                maintenance.append(event)
+
+                if event["status"] == "in_progress":
+                    active_states.append("under_maintenance")
+
+            else:
+                incidents.append(event)
+
+                if event["status"] not in {
+                    "resolved", "completed", "cancelled"
+                }:
+                    active_states.append("degraded")
+
+        components.append({
+            "name": scope,
+            "status": (
+                "degraded"
+                if "degraded" in active_states
+                else "under_maintenance"
+                if active_states
+                else "operational"
+            )
+        })
+
+    add_provider(
+        "Vultr Tokyo",
+        aggregate(components),
+        "도쿄 리전 및 공통 서비스 공식 공지 기준",
+        VU,
+        components
+    )
 
 
 def deduplicate(items):
     return list({
-        item["id"]: item for item in items
+        item["id"]: item
+        for item in items
     }.values())
 
 
+path = DATA / "providers.json"
+
+old = (
+    json.loads(path.read_text(encoding="utf-8"))
+    if path.exists()
+    else {}
+)
+
 for name, url, func in [
-    ("Cloudflare", CF_URL, cloudflare),
-    ("Gcore", GC_URL, gcore),
-    ("Vultr Tokyo", VU_URL, vultr)
+    ("Cloudflare", CF, cloudflare),
+    ("Gcore", GC, gcore),
+    ("Vultr Tokyo", VU, vultr)
 ]:
     try:
         func()
-        print(name, "OK")
+        print(name, "OK", flush=True)
 
     except Exception as exc:
         providers[:] = [
             p for p in providers if p["name"] != name
         ]
 
+        maintenance[:] = [
+            e for e in maintenance if e["provider"] != name
+        ]
+
+        incidents[:] = [
+            e for e in incidents if e["provider"] != name
+        ]
+
+        previous = next(
+            (
+                p for p in old.get("providers", [])
+                if p["name"] == name
+            ),
+            {}
+        )
+
         providers.append({
+            **previous,
             "name": name,
             "status": "unknown",
             "description": "공식 상태 정보 수집 실패",
-            "url": url
+            "url": url,
+            "fetch_error": True
         })
 
-        print(name, "ERROR", str(exc))
+        for key, target in [
+            ("maintenance", maintenance),
+            ("incidents", incidents)
+        ]:
+            target.extend([
+                {**e, "stale": True}
+                for e in old.get(key, [])
+                if e["provider"] == name
+            ])
 
+        print(
+            name, "ERROR", type(exc).__name__, str(exc),
+            flush=True
+        )
 
-path = DATA / "providers.json"
-
-old = json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
 archive = old.get("archive", [])
-
-current_ids = {
-    item["id"] for item in maintenance + incidents
-}
 
 successful = {
     p["name"] for p in providers
-    if p.get("updated_at")
+    if not p.get("fetch_error")
 }
 
-for item in old.get("maintenance", []) + old.get("incidents", []):
+current = {
+    e["id"] for e in maintenance + incidents
+}
+
+finished = {
+    "resolved", "completed", "cancelled", "ended"
+}
+
+for event in old.get("maintenance", []) + old.get("incidents", []):
     if (
-        item["id"] not in current_ids
-        and item["provider"] in successful
-        and not item["provider"].startswith("Vultr")
+        event["id"] not in current
+        and event["provider"] in successful
     ):
         archive.append({
-            **item,
+            **event,
             "status": "ended",
-            "archived_at": NOW
+            "stale": False,
+            "archived_at": STAMP
         })
 
-cutoff = datetime.now(timezone.utc) - timedelta(days=90)
+for target in [maintenance, incidents]:
+    for event in target[:]:
+        if event["status"] in finished:
+            archive.append({
+                **event,
+                "archived_at": STAMP
+            })
+
+            target.remove(event)
+
+active_ids = {
+    e["id"] for e in maintenance + incidents
+}
+
+cutoff = NOW - timedelta(days=90)
 
 archive = [
-    item for item in archive
-    if datetime.fromisoformat(item["archived_at"]) >= cutoff
+    e for e in archive
+    if e["id"] not in active_ids
+    and parse_date(e.get("archived_at"))
+    and parse_date(e["archived_at"]) >= cutoff
 ]
 
 result = {
-    "updated_at": NOW,
+    "updated_at": STAMP,
     "providers": providers,
     "maintenance": deduplicate(maintenance),
     "incidents": deduplicate(incidents),
@@ -296,8 +576,18 @@ result = {
 }
 
 temp = path.with_suffix(".tmp")
+
 temp.write_text(
     json.dumps(result, ensure_ascii=False, indent=2),
     encoding="utf-8"
 )
+
 temp.replace(path)
+
+print(
+    "Providers:", len(providers),
+    "Maintenance:", len(result["maintenance"]),
+    "Incidents:", len(result["incidents"]),
+    "Archive:", len(result["archive"]),
+    flush=True
+)

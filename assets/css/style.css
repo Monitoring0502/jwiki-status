@@ -537,3 +537,35 @@ section {
         gap: 6px;
     }
 }
+
+.provider-details {
+    margin-top: 12px;
+}
+
+.provider-details summary {
+    font-size: 13px;
+    color: var(--muted);
+    cursor: pointer;
+}
+
+.provider-components {
+    background: var(--background);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 5px 14px;
+    margin: 10px 0;
+}
+
+.provider-component {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    padding: 9px 0;
+    font-size: 13px;
+    border-bottom: 1px solid var(--border);
+}
+
+.provider-component:last-child {
+    border-bottom: 0;
+}

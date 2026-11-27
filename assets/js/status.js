@@ -415,18 +415,29 @@ function safeLink(value) {
 function renderProviders() {
     const items = providerData.providers || [];
 
+    function stateClass(state) {
+        if (["none", "up", "operational"].includes(state))
+            return "operational";
+
+        if (["critical", "major", "down"].includes(state))
+            return "down";
+
+        if (state === "unknown")
+            return "unknown";
+
+        return "degraded";
+    }
+
     $("providers").innerHTML = items.length
         ? items.map(p => {
             const url = safeLink(p.url);
+            const expired = stale(p.updated_at) || p.fetch_error;
 
-            const state = stale(p.updated_at)
+            const state = expired
                 ? "unknown"
                 : p.status;
 
-            const cls = ["none", "up", "operational"].includes(state)
-                ? "operational"
-                : state === "unknown"
-                    ? "unknown" : "degraded";
+            const components = p.components || [];
 
             return `
                 <div class="item">
@@ -438,12 +449,42 @@ function renderProviders() {
                                     ${escapeHTML(p.name)}</a>`
                                 : escapeHTML(p.name)}
                         </span>
-                        <span class="state ${cls}">
+
+                        <span class="state ${stateClass(state)}">
                             ${escapeHTML(labels[state] || state)}
                         </span>
                     </div>
+
                     <div class="item-meta">
                         ${escapeHTML(p.description)}
+                    </div>
+
+                    ${components.length ? `
+                        <details class="provider-details">
+                            <summary>세부 운영 상태</summary>
+
+                            <div class="provider-components">
+                                ${components.map(c => {
+                                    const cs = expired
+                                        ? "unknown"
+                                        : c.status;
+
+                                    return `
+                                        <div class="provider-component">
+                                            <span>
+                                                ${escapeHTML(c.name)}
+                                            </span>
+                                            <span class="state ${stateClass(cs)}">
+                                                ${escapeHTML(labels[cs] || cs)}
+                                            </span>
+                                        </div>`;
+                                }).join("")}
+                            </div>
+                        </details>` : ""}
+
+                    <div class="item-meta">
+                        마지막 수집:
+                        ${escapeHTML(formatDate(p.updated_at))}
                     </div>
                 </div>`;
         }).join("")
@@ -466,7 +507,9 @@ function renderItems(id, items, empty) {
                         </span>
                         <span class="state">
                             ${escapeHTML(
-                                labels[item.status] || item.status || ""
+                                item.stale
+                                    ? "최신 상태 미확인"
+                                    : labels[item.status] || item.status || ""
                             )}
                         </span>
                     </div>
@@ -501,10 +544,15 @@ function renderNotices() {
 
     const providerFresh = !stale(providerData.updated_at);
 
+    const partialFailure = (providerData.providers || [])
+        .some(p => p.fetch_error);
+
+    const noticesVerified = providerFresh && !partialFailure;
+
     renderItems(
         "maintenance",
         [
-            ...(providerFresh ? providerData.maintenance || [] : []),
+            ...(noticesVerified ? providerData.maintenance || [] : []),
             ...active.filter(n => n.type === "maintenance")
         ],
         providerFresh
@@ -515,7 +563,7 @@ function renderNotices() {
     renderItems(
         "incidents",
         [
-            ...(providerFresh ? providerData.incidents || [] : []),
+            ...(noticesVerified ? providerData.incidents || [] : []),
             ...active.filter(n => n.type !== "maintenance")
         ],
         providerFresh
