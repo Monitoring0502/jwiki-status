@@ -40,6 +40,11 @@ jobs:
       - name: Fetch infrastructure status
         run: python scripts/providers.py
 
+      - name: Measure regional connectivity
+        env:
+          GLOBALPING_TOKEN: ${{ secrets.GLOBALPING_TOKEN }}
+        run: python scripts/globalping.py
+
       - name: Generate public access alerts
         run: python scripts/alerts.py
       

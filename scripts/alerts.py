@@ -1,3 +1,4 @@
+import os
 import json
 import xml.etree.ElementTree as ET
 
@@ -158,6 +159,28 @@ MESSAGES = {
     }
 }
 
+MESSAGES.update({
+    "regional_slow": {
+        "title": "제이위키 일부 지역 응답 지연",
+        "message": (
+            "일부 인터넷 회선에서 기본 접속 주소의 "
+            "응답 지연이 확인되고 있습니다.\n"
+            "이용이 불편한 경우 대체 접속 주소를 "
+            "이용해 주시기 바랍니다."
+        ),
+        "url": ALTERNATIVE
+    },
+    "regional_down": {
+        "title": "제이위키 일부 지역 접속 장애",
+        "message": (
+            "일부 인터넷 회선에서 기본 접속 주소의 "
+            "접속 장애가 확인되고 있습니다.\n"
+            "접속이 어려운 경우 대체 접속 주소를 "
+            "이용해 주시기 바랍니다."
+        ),
+        "url": ALTERNATIVE
+    }
+})
 
 def create_event(mode, stamp):
     info = MESSAGES[mode].copy()
@@ -333,6 +356,35 @@ def main():
 
     else:
         mode = "unknown"
+
+    # 국내 지역별 접속 상태 반영
+    regional_path = Path(
+        os.environ.get("RUNNER_TEMP", "/tmp")
+    ) / "jwiki-regional.json"
+
+    regional = read_json(regional_path, {})
+
+    regional_time = parse_time(
+        regional.get("updated_at")
+    )
+
+    regional_fresh = (
+        regional_time is not None
+        and abs(NOW - regional_time)
+        <= timedelta(minutes=3)
+    )
+
+    regional_valid = (
+        regional_fresh
+        and regional.get("valid_asns", 0) >= 2
+    )
+
+    if regional_valid and mode == "normal":
+        if regional.get("down_probes", 0) >= 1:
+            mode = "regional_down"
+
+        elif regional.get("slow_probes", 0) >= 1:
+            mode = "regional_slow"
 
     # Discord 공지는 2회 연속 동일 상태 확인 후 발행
 

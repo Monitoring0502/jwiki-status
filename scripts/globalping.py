@@ -5,6 +5,13 @@ import urllib.request
 import urllib.error
 
 from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from datetime import datetime, timezone
+from collections import Counter
+
+OUTPUT = Path(
+    os.environ.get("RUNNER_TEMP", "/tmp")
+) / "jwiki-regional.json"
 
 API = "https://api.globalping.io/v1"
 TOKEN = os.environ.get("GLOBALPING_TOKEN", "").strip()
@@ -204,16 +211,13 @@ def measure(target, locations):
 
 
 def main():
+    # 이전 측정 결과의 재사용 방지
+    OUTPUT.unlink(missing_ok=True)
+
     if not TOKEN:
-        print(
-            "GLOBALPING_TOKEN is missing",
-            flush=True
-        )
+        print("Globalping token missing")
         return
 
-    print("Starting regional measurements", flush=True)
-
-    # 기본 위키를 먼저 측정하여 노드 확보
     try:
         first_id = start_measurement(
             TARGETS[0], LOCATIONS
@@ -227,57 +231,128 @@ def main():
             )
         }
 
-    except urllib.error.HTTPError as error:
-        print(
-            "Globalping API HTTP",
-            error.code,
-            flush=True
-        )
-        return
-
     except Exception as error:
         print(
+            "Globalping unavailable:",
             type(error).__name__,
             flush=True
         )
         return
 
-    # 나머지 서비스는 동일한 노드를 재사용
     with ThreadPoolExecutor(max_workers=3) as pool:
         for service_id, rows in pool.map(
-            lambda target: measure(
-                target, first_id
-            ),
+            lambda target: measure(target, first_id),
             TARGETS[1:]
         ):
             results[service_id] = rows
 
-    # 응답 본문, HTTP 헤더, IP 주소는 출력하지 않음
-    print("\n===== Regional measurement results =====")
+    # 국내 측정 결과만 장애 자동 판정에 사용
+    def probe_key(row):
+        return (
+            row.get("country"),
+            row.get("city"),
+            row.get("asn")
+        )
 
-    for target in TARGETS:
-        service_id = target["id"]
+    def index_rows(rows):
+        domestic = [
+            r for r in rows
+            if r.get("country") == "KR"
+            and r.get("city")
+            and r.get("asn")
+        ]
 
-        print("\n[" + service_id + "]")
+        counts = Counter(
+            probe_key(r) for r in domestic
+        )
 
-        rows = results.get(service_id, [])
+        # 동일 도시 및 ASN에 복수 노드가 존재하면
+        # 서로 다른 노드를 잘못 연결하지 않도록 제외
+        return {
+            probe_key(r): r["status"]
+            for r in domestic
+            if counts[probe_key(r)] == 1
+        }
 
-        if not rows:
-            print("No measurement data")
+    indexed = {
+        sid: index_rows(rows)
+        for sid, rows in results.items()
+    }
+
+    primary_wiki = indexed.get("cloudflare", {})
+    primary_community = indexed.get("rhymix", {})
+
+    alternative_wiki = indexed.get("gcore", {})
+    alternative_community = indexed.get(
+        "rhymix_gcore", {}
+    )
+
+    common = (
+        set(primary_wiki)
+        & set(primary_community)
+        & set(alternative_wiki)
+        & set(alternative_community)
+    )
+
+    valid = []
+    affected = []
+    slow = []
+    down = []
+
+    for key in common:
+        cf = [
+            primary_wiki[key],
+            primary_community[key]
+        ]
+
+        gc = [
+            alternative_wiki[key],
+            alternative_community[key]
+        ]
+
+        if "unknown" in cf:
             continue
 
-        for row in rows:
-            print(
-                row["country"],
-                row["city"],
-                "ASN:", row["asn"],
-                "HTTP:", row["http_code"],
-                "MS:", row["response_ms"],
-                "STATUS:", row["status"],
-                flush=True
-            )
+        valid.append(key)
 
-    print("\nRegional measurements completed")
+        # 대체 경로가 실제로 정상인 경우만
+        # 자동 대체 접속 권장 대상으로 집계
+        if not all(s == "operational" for s in gc):
+            continue
+
+        if "down" in cf:
+            down.append(key)
+            affected.append(key)
+
+        elif "degraded" in cf:
+            slow.append(key)
+            affected.append(key)
+
+    valid_asns = len({
+        key[2] for key in valid
+    })
+
+    output = {
+        "updated_at": datetime.now(
+            timezone.utc
+        ).isoformat(),
+        "valid_probes": len(valid),
+        "valid_asns": valid_asns,
+        "affected_probes": len(affected),
+        "slow_probes": len(slow),
+        "down_probes": len(down)
+    }
+
+    OUTPUT.write_text(
+        json.dumps(output),
+        encoding="utf-8"
+    )
+
+    print(
+        "Regional monitoring:",
+        "available" if valid_asns >= 2 else "limited",
+        flush=True
+    )
 
 
 if __name__ == "__main__":

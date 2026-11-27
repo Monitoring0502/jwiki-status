@@ -724,6 +724,22 @@ function renderGuidance() {
         }
     };
 
+    messages.regional_slow = {
+        color: "partial",
+        title: "일부 지역 응답 지연",
+        message: "기본 주소 이용이 불편한 경우 대체 접속 주소를 이용해 주시기 바랍니다.",
+        url: "https://alt.jwiki.kr",
+        button: "대체 주소로 접속"
+    };
+
+    messages.regional_down = {
+        color: "partial",
+        title: "일부 지역 접속 장애",
+        message: "기본 주소에 접속하기 어려운 경우 대체 접속 주소를 이용해 주시기 바랍니다.",
+        url: "https://alt.jwiki.kr",
+        button: "대체 주소로 접속"
+    };
+
     const mode = expired
         ? "unknown"
         : guidanceData.mode;
@@ -763,7 +779,9 @@ function renderAlerts() {
     const alternativeTypes = [
         "failover",
         "slow_failover",
-        "partial_alt"
+        "partial_alt",
+        "regional_slow",
+        "regional_down"
     ];
 
     $("access-alerts").innerHTML = items.length
