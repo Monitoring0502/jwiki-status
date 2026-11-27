@@ -1,3 +1,4 @@
+import os
 import json
 import subprocess
 from pathlib import Path
@@ -64,15 +65,15 @@ def check(service):
         "%{time_starttransfer} %{time_total}"
     )
 
-    command = [
+        command = [
         "curl",
         "--silent",
         "--show-error",
-        "--location",
-        "--max-redirs", "5",
         "--connect-timeout", "10",
         "--max-time", "15",
         "--user-agent", "jWiki-Status-Monitor/1.0",
+        "--header",
+        "X-JWiki-Monitor-Token: " + os.environ["MONITOR_TOKEN"],
         "--output", "/dev/null",
         "--write-out", fmt,
         service["url"]

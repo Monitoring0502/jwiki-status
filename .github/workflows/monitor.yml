@@ -27,6 +27,8 @@ jobs:
           python-version: '3.12'
 
       - name: Measure service response
+        env:
+          MONITOR_TOKEN: ${{ secrets.MONITOR_TOKEN }}
         run: python scripts/monitor.py
 
       - name: Fetch infrastructure status
