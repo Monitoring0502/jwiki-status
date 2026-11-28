@@ -76,23 +76,26 @@ function stale(value) {
     return !Number.isFinite(age) || age > 20 * 60 * 1000;
 }
 
-async function loadJSON(url) {
-    const target = new URL(url, window.location.href);
+async function loadJSON(path, fallback = null) {
+    try {
+        const url = new URL(path, window.location.href);
 
-    target.searchParams.set(
-        "_t",
-        Math.floor(Date.now() / 60000)
-    );
+        url.searchParams.set("_t", Date.now());
 
-    const response = await fetch(target.toString(), {
-        cache: "no-store"
-    });
+        const response = await fetch(url.toString(), {
+            cache: "no-store"
+        });
 
-    if (!response.ok) {
-        throw new Error(`HTTP ${response.status}`);
+        if (!response.ok) {
+            throw new Error(`HTTP ${response.status}`);
+        }
+
+        return await response.json();
+
+    } catch (error) {
+        console.error(path, error);
+        return fallback;
     }
-
-    return response.json();
 }
 
 function setTheme(theme) {
@@ -1211,29 +1214,83 @@ function renderAlerts() {
         : '<div class="empty">기록된 접속 장애가 없습니다.</div>';
 }
 
-async function refresh() {
-    [
-        statusData,
-        history,
-        providerData,
-        notices,
-        guidanceData,
-        alertData
-    ] = await Promise.all([
-        loadJSON("data/status.json", {}),
-        loadJSON("data/history.json", []),
-        loadJSON("data/providers.json", {}),
-        loadJSON("data/notices.json", []),
-        loadJSON("data/guidance.json", {}),
-        loadJSON("data/alerts.json", [])
-    ]);
+let refreshing = false;
+let lastAcceptedTimestamp = 0;
 
+function renderDashboard() {
     renderServices();
     renderGuidance();
     renderProviders();
     renderNotices();
     renderAlerts();
     drawChart();
+}
+
+function acceptDashboard(data) {
+    if (!data || data.schema !== 1) {
+        return false;
+    }
+
+    const stamp = Date.parse(data.updated_at);
+
+    if (!Number.isFinite(stamp)) {
+        return false;
+    }
+
+    if (
+        Date.parse(data.status?.updated_at) !== stamp ||
+        Date.parse(data.guidance?.updated_at) !== stamp ||
+        !Array.isArray(data.history) ||
+        Date.parse(data.history.at(-1)?.time) !== stamp ||
+        !Array.isArray(data.status?.services) ||
+        !data.guidance?.display ||
+        !data.providers ||
+        !Array.isArray(data.notices) ||
+        !Array.isArray(data.alerts)
+    ) {
+        return false;
+    }
+
+    // 이미 받아온 데이터보다 오래된 기록은 무시
+    if (stamp < lastAcceptedTimestamp) {
+        return false;
+    }
+
+    statusData = data.status;
+    guidanceData = data.guidance;
+    history = data.history;
+    providerData = data.providers;
+    notices = data.notices;
+    alertData = data.alerts;
+
+    lastAcceptedTimestamp = stamp;
+
+    return true;
+}
+
+async function refresh() {
+    if (refreshing) return;
+
+    refreshing = true;
+
+    try {
+        const data = await loadJSON(
+            "data/dashboard.json"
+        );
+
+        if (!acceptDashboard(data)) {
+            console.warn(
+                "Dashboard update skipped: invalid or older snapshot"
+            );
+        }
+
+    } catch (error) {
+        console.error("Dashboard refresh failed", error);
+
+    } finally {
+        refreshing = false;
+        renderDashboard();
+    }
 }
 
 document.addEventListener("DOMContentLoaded", () => {
