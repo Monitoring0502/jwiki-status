@@ -50,6 +50,13 @@ jobs:
 
       - name: Merge regional response metrics
         run: python scripts/merge_regional.py
+
+      - name: Update Discord status message
+        continue-on-error: true
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DISCORD_MESSAGE_ID: ${{ vars.DISCORD_MESSAGE_ID }}
+        run: python scripts/discord_status.py
       
       - name: Save monitoring results
         run: |
