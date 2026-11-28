@@ -76,19 +76,23 @@ function stale(value) {
     return !Number.isFinite(age) || age > 20 * 60 * 1000;
 }
 
-async function loadJSON(path, fallback) {
-    try {
-        const response = await fetch(path, {
-            cache: "no-store"
-        });
+async function loadJSON(url) {
+    const target = new URL(url, window.location.href);
 
-        if (!response.ok) throw new Error(response.status);
+    target.searchParams.set(
+        "_t",
+        Math.floor(Date.now() / 60000)
+    );
 
-        return await response.json();
-    } catch (error) {
-        console.error(path, error);
-        return fallback;
+    const response = await fetch(target.toString(), {
+        cache: "no-store"
+    });
+
+    if (!response.ok) {
+        throw new Error(`HTTP ${response.status}`);
     }
+
+    return response.json();
 }
 
 function setTheme(theme) {
