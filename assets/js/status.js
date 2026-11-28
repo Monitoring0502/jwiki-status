@@ -11,7 +11,7 @@ const $ = id => document.getElementById(id);
 
 const labels = {
     operational: "정상",
-    degraded: "성능 저하",
+    degraded: "응답 지연",
     down: "접속 장애",
     unknown: "미확인",
     none: "정상",

@@ -1,11 +1,9 @@
 import os
 import json
-import xml.etree.ElementTree as ET
 
 from regional_policy import evaluate
 from pathlib import Path
 from datetime import datetime, timedelta, timezone
-from email.utils import format_datetime
 
 DATA = Path("data")
 
@@ -13,8 +11,6 @@ STATUS = DATA / "status.json"
 STATE = DATA / "alert_state.json"
 EVENTS = DATA / "alerts.json"
 GUIDANCE = DATA / "guidance.json"
-
-RSS = Path("rss.xml")
 
 SITE = "https://status.jwiki.kr"
 PRIMARY = "https://jwiki.kr"
@@ -221,79 +217,6 @@ def create_event(mode, stamp):
     }
 
 
-def generate_rss(events):
-    root = ET.Element("rss", version="2.0")
-    channel = ET.SubElement(root, "channel")
-
-    ET.SubElement(channel, "title").text = (
-        "제이위키 운영 알림"
-    )
-
-    ET.SubElement(channel, "link").text = SITE
-
-    ET.SubElement(channel, "description").text = (
-        "제이위키 접속 장애 및 정상화 안내"
-    )
-
-    ET.SubElement(channel, "language").text = "ko"
-
-    ET.SubElement(channel, "ttl").text = "5"
-
-    ET.SubElement(channel, "lastBuildDate").text = (
-        format_datetime(NOW.astimezone(KST))
-    )
-
-    for event in reversed(events[-30:]):
-        item = ET.SubElement(channel, "item")
-
-        ET.SubElement(item, "title").text = (
-            event["title"]
-        )
-
-        ET.SubElement(item, "link").text = (
-            SITE + "/#" + event["id"]
-        )
-
-        ET.SubElement(
-            item,
-            "guid",
-            isPermaLink="false"
-        ).text = event["id"]
-
-        description = event["message"]
-
-        if event.get("url"):
-            description += (
-                "\n\n접속 주소: " + event["url"]
-            )
-
-        description += "\n\n운영 현황: " + SITE
-
-        ET.SubElement(item, "description").text = (
-            description
-        )
-
-        published = parse_time(event["time"])
-
-        ET.SubElement(item, "pubDate").text = (
-            format_datetime(
-                published.astimezone(KST)
-            )
-        )
-
-    ET.indent(root, space="  ")
-
-    temp = RSS.with_suffix(".tmp")
-
-    ET.ElementTree(root).write(
-        temp,
-        encoding="utf-8",
-        xml_declaration=True
-    )
-
-    temp.replace(RSS)
-
-
 def main():
     status = read_json(STATUS, {})
     state = read_json(STATE, {})
@@ -417,8 +340,6 @@ def main():
     write_json(STATE, state)
     write_json(EVENTS, events)
     write_json(GUIDANCE, guidance)
-
-    generate_rss(events)
 
     print("Public guidance:", mode, flush=True)
     print("Public alerts:", len(events), flush=True)

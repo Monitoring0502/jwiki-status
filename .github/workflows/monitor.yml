@@ -50,8 +50,7 @@ jobs:
               data/providers.json \
               data/alert_state.json \
               data/alerts.json \
-              data/guidance.json \
-              rss.xml
+              data/guidance.json
             do
               git show "$OLD:$FILE" > "$FILE"
             done
@@ -113,8 +112,7 @@ jobs:
             data/providers.json \
             data/alert_state.json \
             data/alerts.json \
-            data/guidance.json \
-            rss.xml
+            data/guidance.json
 
           TREE=$(git write-tree)
 
@@ -140,7 +138,7 @@ jobs:
         run: |
           mkdir -p _site/data
 
-          cp index.html rss.xml _site/
+          cp index.html _site/
           cp -r assets _site/
 
           cp data/status.json _site/data/
