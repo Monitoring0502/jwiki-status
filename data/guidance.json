@@ -1,7 +1,7 @@
 {
-  "updated_at": "2026-11-28T04:45:24.357672+00:00",
-  "mode": "regional_pending",
-  "title": "제이위키 복구 확인 중",
-  "message": "일부 접속 경로의 정상화 여부를 확인하고 있습니다.\n접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
-  "url": "https://alt.jwiki.kr"
+  "updated_at": "2026-11-28T04:50:29.477244+00:00",
+  "mode": "normal",
+  "title": "제이위키 정상 운영 중",
+  "message": "기본 접속 주소를 정상적으로 이용하실 수 있습니다.",
+  "url": "https://jwiki.kr"
 }
