@@ -1,5 +1,6 @@
 import os
 import json
+import re
 
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
@@ -9,6 +10,8 @@ DATA = Path("data")
 REGIONAL = Path(
     os.environ.get("RUNNER_TEMP", "/tmp")
 ) / "jwiki-regional.json"
+
+VALID = {"operational", "degraded", "down"}
 
 
 def read(path):
@@ -32,11 +35,34 @@ def write(path, data):
     temp.replace(path)
 
 
+def clean_pops(items):
+    result = {}
+
+    for pop, value in items.items():
+        if not (
+            re.fullmatch(r"[A-Z]{3}", pop)
+            or pop == "UNKNOWN"
+        ):
+            continue
+
+        result[pop] = {
+            "status": value.get("status", "unknown"),
+            "ms": value.get("ms"),
+            "max_ms": value.get("max_ms"),
+            "samples": value.get("samples", 0)
+        }
+
+    return result
+
+
 def main():
     status = read(DATA / "status.json")
     history = read(DATA / "history.json")
 
-    regional = read(REGIONAL) if REGIONAL.exists() else {}
+    try:
+        regional = read(REGIONAL)
+    except (OSError, ValueError):
+        regional = {}
 
     now = datetime.now(timezone.utc)
 
@@ -49,11 +75,17 @@ def main():
             timedelta(0) <= now - measured
             <= timedelta(minutes=3)
         )
+
     except (KeyError, TypeError, ValueError):
         fresh = False
 
     metrics = (
         regional.get("public_metrics", {})
+        if fresh else {}
+    )
+
+    pop_metrics = (
+        regional.get("pop_metrics", {})
         if fresh else {}
     )
 
@@ -67,49 +99,58 @@ def main():
         None
     )
 
+    if latest is None:
+        latest = {
+            "time": stamp,
+            "services": {}
+        }
+        history.append(latest)
+
     for service in status.get("services", []):
         sid = service["id"]
-        regional_service = metrics.get(sid, {})
+        local = metrics.get(sid, {})
 
         source = "github"
-        count = 1
-
+        count = 0
         max_ms = service.get("response_ms")
 
-        if regional_service.get("status") in (
-            "operational", "degraded", "down"
-        ):
-            service["status"] = regional_service["status"]
+        pops = clean_pops(
+            pop_metrics.get(sid, {})
+        )
 
-            service["response_ms"] = (
-                regional_service.get("response_ms")
-            )
+        if local.get("status") in VALID:
+            service["status"] = local["status"]
+            service["response_ms"] = local.get("response_ms")
 
-            max_ms = regional_service.get("max_ms")
-            count = regional_service.get("samples", 0)
+            max_ms = local.get("max_ms")
+            count = local.get("samples", 0)
             source = "korea"
 
-            # 복수 노드 측정에서는 단일 HTTP 코드를
-            # 대표값으로 표시하지 않는다.
             service["http_code"] = None
+
+        elif service["status"] in (
+            "operational", "degraded"
+        ):
+            count = 1
 
         service["measurement_source"] = source
         service["samples"] = count
         service["max_ms"] = max_ms
+        service["pops"] = pops
 
-        if latest is not None:
-            latest["services"][sid] = {
-                "status": service["status"],
-                "ms": service["response_ms"],
-                "max_ms": max_ms,
-                "source": source,
-                "samples": count
-            }
+        latest["services"][sid] = {
+            "status": service["status"],
+            "ms": service["response_ms"],
+            "max_ms": max_ms,
+            "source": source,
+            "samples": count,
+            "pops": pops
+        }
 
     write(DATA / "status.json", status)
     write(DATA / "history.json", history)
 
-    print("Public response metrics updated")
+    print("Public CDN metrics updated")
 
 
 if __name__ == "__main__":

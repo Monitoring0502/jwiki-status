@@ -914,3 +914,129 @@ section {
         box-sizing: border-box;
     }
 }
+
+.response-caption {
+    margin: -3px 0 18px;
+    font-size: 12px;
+    color: var(--muted);
+}
+
+.pop-details {
+    border-top: 1px solid var(--border);
+    margin-top: 16px;
+    padding-top: 12px;
+}
+
+.pop-details summary {
+    cursor: pointer;
+    font-size: 13px;
+    line-height: 1.7;
+    font-weight: 600;
+}
+
+.pop-summary {
+    display: block;
+    font-size: 12px;
+    color: var(--muted);
+    font-weight: 400;
+    padding-left: 15px;
+    margin-top: 5px;
+    overflow-wrap: anywhere;
+}
+
+.pop-table-wrap {
+    overflow-x: auto;
+    margin-top: 14px;
+}
+
+.pop-table {
+    width: 100%;
+    min-width: 320px;
+    border-collapse: collapse;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+}
+
+.pop-table th,
+.pop-table td {
+    padding: 10px 5px;
+    border-bottom: 1px solid var(--border);
+    text-align: right;
+    vertical-align: middle;
+}
+
+.pop-table th {
+    font-size: 11px;
+    color: var(--muted);
+    font-weight: 500;
+    white-space: nowrap;
+}
+
+.pop-table th:first-child,
+.pop-table td:first-child {
+    text-align: left;
+}
+
+.pop-table td:first-child {
+    font-weight: 600;
+}
+
+.pop-time {
+    display: block;
+    margin-top: 3px;
+    color: var(--muted);
+    font-size: 10px;
+    white-space: nowrap;
+}
+
+.pop-note {
+    margin: 12px 0 0;
+    font-size: 11px;
+    line-height: 1.65;
+    color: var(--muted);
+}
+
+.pop-problems {
+    margin-top: 12px;
+    padding: 10px 12px;
+    border-radius: 5px;
+    background: rgba(200, 135, 20, .08);
+    font-size: 12px;
+    line-height: 1.7;
+}
+
+.guidance-affected {
+    margin-top: 15px;
+    padding: 12px 14px;
+    background: rgba(255, 255, 255, .1);
+    border-radius: 5px;
+    font-size: 13px;
+    line-height: 1.8;
+}
+
+.guidance-affected strong {
+    display: block;
+    margin-bottom: 5px;
+}
+
+.guidance-explanation {
+    margin-top: 14px;
+    color: rgba(255, 255, 255, .85);
+    font-size: 12px;
+    line-height: 1.75;
+    font-weight: 400;
+}
+
+@media (max-width: 600px) {
+    .pop-table {
+        font-size: 11px;
+    }
+
+    .pop-summary {
+        font-size: 11px;
+    }
+
+    .guidance-explanation {
+        font-size: 11px;
+    }
+}

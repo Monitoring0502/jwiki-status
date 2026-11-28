@@ -46,13 +46,13 @@ MODES = {
     ),
     "regional_slow": (
         "warning",
-        "일부 접속 경로 응답 지연",
+        "일부 CDN 경로 응답 지연",
         "기본 주소 이용이 불편한 경우 대체 접속 주소를 이용해 주시기 바랍니다.",
         ALTERNATIVE
     ),
     "regional_down": (
         "warning",
-        "일부 접속 경로 장애",
+        "일부 CDN 경로 접속 장애",
         "기본 주소에 접속하기 어려운 경우 대체 접속 주소를 이용해 주시기 바랍니다.",
         ALTERNATIVE
     ),
@@ -70,13 +70,13 @@ MODES = {
     ),
     "regional_pending": (
         "warning",
-        "제이위키 복구 확인 중",
+        "일부 CDN 경로 정상화 확인 중",
         "일부 접속 경로의 정상화 여부를 확인하고 있습니다. 접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
         ALTERNATIVE
     ),
     "regional_pending_no_alt": (
         "warning",
-        "제이위키 복구 확인 중",
+        "일부 CDN 경로 정상화 확인 중",
         "일부 접속 경로의 정상화 여부를 확인하고 있습니다.",
         None
     ),

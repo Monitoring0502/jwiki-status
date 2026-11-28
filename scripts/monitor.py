@@ -43,14 +43,14 @@ SERVICES = [
     },
     {
         "id": "rhymix",
-        "name": "커뮤니티 (Cloudflare)",
+        "name": "저스트보드 (Cloudflare)",
         "url": "https://jwiki.kr/rhymix/",
         "cdn": "cloudflare",
         "category": "community"
     },
     {
         "id": "rhymix_gcore",
-        "name": "커뮤니티 (Gcore)",
+        "name": "저스트보드 (Gcore)",
         "url": "https://alt.jwiki.kr/rhymix/",
         "cdn": "gcore",
         "category": "community"
@@ -225,7 +225,14 @@ def main():
         row["services"] = {
             sid: {
                 k: v for k, v in service.items()
-                if k in {"status", "ms"}
+                if k in {
+                    "status",
+                    "ms",
+                    "source",
+                    "max_ms",
+                    "samples",
+                    "pops"
+                }
             }
             for sid, service in row.get("services", {}).items()
             if sid in PUBLIC_IDS

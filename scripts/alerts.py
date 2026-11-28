@@ -162,7 +162,7 @@ MESSAGES = {
 
 MESSAGES.update({
     "regional_slow": {
-        "title": "제이위키 일부 지역 응답 지연",
+        "title": "제이위키 일부 CDN 경로 응답 지연",
         "message": (
             "일부 인터넷 회선에서 기본 접속 주소의 "
             "응답 지연이 확인되고 있습니다.\n"
@@ -172,7 +172,7 @@ MESSAGES.update({
         "url": ALTERNATIVE
     },
     "regional_down": {
-        "title": "제이위키 일부 지역 접속 장애",
+        "title": "제이위키 일부 CDN 경로 접속 장애",
         "message": (
             "일부 인터넷 회선에서 기본 접속 주소의 "
             "접속 장애가 확인되고 있습니다.\n"
@@ -185,7 +185,7 @@ MESSAGES.update({
 
 MESSAGES.update({
     "regional_pending": {
-        "title": "제이위키 복구 확인 중",
+        "title": "일부 CDN 경로 정상화 확인 중",
         "message": (
             "일부 접속 경로의 정상화 여부를 확인하고 있습니다.\n"
             "접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다."
@@ -193,7 +193,7 @@ MESSAGES.update({
         "url": ALTERNATIVE
     },
     "regional_pending_no_alt": {
-        "title": "제이위키 복구 확인 중",
+        "title": "일부 CDN 경로 정상화 확인 중",
         "message": (
             "일부 접속 경로의 정상화 여부를 확인하고 있습니다."
         ),

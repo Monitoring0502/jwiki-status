@@ -568,6 +568,69 @@ def main():
 
     output["public_metrics"] = public_metrics
 
+    # CDN 거점별 공개용 집계
+    from collections import defaultdict
+
+    pop_metrics = {}
+
+    for sid, rows in results.items():
+        grouped = defaultdict(list)
+
+        for row in rows:
+            if row.get("country") != "KR":
+                continue
+
+            pop = row.get("pop")
+
+            if not isinstance(pop, str):
+                pop = "UNKNOWN"
+
+            pop = pop.upper()
+
+            if not re.fullmatch(r"[A-Z]{3}", pop):
+                pop = "UNKNOWN"
+
+            grouped[pop].append(row)
+
+        pop_metrics[sid] = {}
+
+        for pop, items in grouped.items():
+            states = [
+                r.get("status", "unknown")
+                for r in items
+            ]
+
+            times = [
+                r["response_ms"]
+                for r in items
+                if r.get("status") in (
+                    "operational", "degraded"
+                )
+                and isinstance(
+                    r.get("response_ms"), (int, float)
+                )
+            ]
+
+            if "down" in states:
+                state = "down"
+            elif "degraded" in states:
+                state = "degraded"
+            elif "operational" in states:
+                state = "operational"
+            else:
+                state = "unknown"
+
+            pop_metrics[sid][pop] = {
+                "status": state,
+                "ms": round(sum(times) / len(times))
+                    if times else None,
+                "max_ms": round(max(times))
+                    if times else None,
+                "samples": len(times)
+            }
+
+    output["pop_metrics"] = pop_metrics
+
     OUTPUT.write_text(
         json.dumps(output),
         encoding="utf-8"

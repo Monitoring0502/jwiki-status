@@ -240,9 +240,281 @@ function dailyStatus(id) {
     }).join("");
 }
 
+const POP_NAMES = {
+    ICN: "서울",
+    KIX: "오사카",
+    NRT: "도쿄",
+    HND: "도쿄",
+    HKG: "홍콩",
+    LAX: "로스앤젤레스",
+    SJC: "산호세",
+    SFO: "샌프란시스코",
+    SEA: "시애틀",
+    SIN: "싱가포르",
+    TPE: "타이베이",
+    PUS: "부산",
+    UNKNOWN: "거점 미확인"
+};
+
+function popName(code) {
+    return POP_NAMES[code]
+        ? code === "UNKNOWN"
+            ? POP_NAMES[code]
+            : `${POP_NAMES[code]} (${code})`
+        : code;
+}
+
+const openedPopDetails = new Set();
+
+function popStatistics(id, currentPops = {}) {
+    const now = Date.now();
+
+    const records = history
+        .filter(row => {
+            const time = new Date(row.time).getTime();
+
+            return time >= now - 12 * 3600000
+                && time <= now;
+        })
+        .sort((a, b) =>
+            new Date(b.time) - new Date(a.time)
+        );
+
+    const codes = new Set(
+        Object.keys(currentPops)
+    );
+
+    const knownCodes = [
+        "ICN", "KIX", "NRT", "HKG", "LAX"
+    ];
+
+    knownCodes.forEach(code => codes.add(code));
+
+    for (const row of records) {
+        const pops = row.services?.[id]?.pops || {};
+
+        Object.keys(pops).forEach(
+            code => codes.add(code)
+        );
+    }
+
+    function average(code, hours) {
+        let total = 0;
+        let count = 0;
+
+        for (const row of records) {
+            const time = new Date(row.time).getTime();
+
+            if (time < now - hours * 3600000)
+                continue;
+
+            const value =
+                row.services?.[id]?.pops?.[code];
+
+            if (
+                !value ||
+                !Number.isFinite(value.ms) ||
+                !Number.isFinite(value.samples) ||
+                value.samples <= 0
+            ) continue;
+
+            total += value.ms * value.samples;
+            count += value.samples;
+        }
+
+        return count ? total / count : null;
+    }
+
+    return [...codes].sort((a, b) => {
+        const ai = knownCodes.indexOf(a);
+        const bi = knownCodes.indexOf(b);
+
+        return (ai < 0 ? 999 : ai)
+            - (bi < 0 ? 999 : bi)
+            || a.localeCompare(b);
+
+    }).map(code => {
+        const record = records.find(row => {
+            const value =
+                row.services?.[id]?.pops?.[code];
+
+            return value
+                && value.status !== "unknown";
+        });
+
+        const latest =
+            record?.services?.[id]?.pops?.[code];
+
+        const time = record?.time || null;
+
+        const current = currentPops[code];
+
+        const currentValid =
+            current && current.status !== "unknown";
+
+        const old = !currentValid ||
+            !time ||
+            now - new Date(time).getTime() > 10 * 60000;
+
+        return {
+            code,
+            latest: latest?.ms ?? null,
+            status: currentValid
+                ? current.status
+                : latest?.status || "unknown",
+            time,
+            old,
+            avg1: average(code, 1),
+            avg6: average(code, 6),
+            avg12: average(code, 12)
+        };
+    });
+}
+
+function renderPopDetails(service, expired) {
+    const id = service.id;
+
+    const pops = expired
+        ? {}
+        : service.pops || {};
+
+    const measured = Object.keys(pops)
+        .filter(code =>
+            pops[code].status !== "unknown"
+        );
+
+    const names = measured.map(popName);
+
+    const statistics = popStatistics(id, pops);
+
+    const problems = measured
+        .filter(code =>
+            ["down", "degraded"].includes(
+                pops[code].status
+            )
+        );
+
+    const opened = openedPopDetails.has(id)
+        ? "open" : "";
+
+    return `
+        ${problems.length ? `
+            <div class="pop-problems">
+                ${problems.map(code => {
+                    const state = pops[code].status;
+                    const label = state === "down"
+                        ? "접속 오류"
+                        : "응답 지연";
+
+                    return `
+                        <div class="state ${state}">
+                            ${escapeHTML(popName(code))}
+                            · ${label}
+                        </div>
+                    `;
+                }).join("")}
+            </div>
+        ` : ""}
+
+        <details class="pop-details"
+                 data-service="${id}" ${opened}>
+
+            <summary>
+                <span>측정 CDN 거점</span>
+                <span class="pop-summary">
+                    ${names.length
+                        ? escapeHTML(names.join(", "))
+                        : "측정 정보 없음"}
+                </span>
+            </summary>
+
+            <div class="pop-table-wrap">
+                <table class="pop-table">
+                    <thead>
+                        <tr>
+                            <th>CDN 거점</th>
+                            <th>최근 측정</th>
+                            <th>1시간</th>
+                            <th>6시간</th>
+                            <th>12시간</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        ${statistics.map(row => {
+                            const css = row.old
+                                ? "unknown"
+                                : row.status;
+
+                            const time = row.time
+                                ? new Date(row.time)
+                                    .toLocaleTimeString("ko-KR", {
+                                        timeZone: "Asia/Seoul",
+                                        hour: "2-digit",
+                                        minute: "2-digit",
+                                        hour12: false
+                                    })
+                                : "";
+
+                            let latestText =
+                                formatMs(row.latest);
+
+                            if (row.status === "down") {
+                                latestText = "접속 오류";
+                            }
+
+                            return `
+                                <tr>
+                                    <td>
+                                        ${escapeHTML(
+                                            popName(row.code)
+                                        )}
+                                    </td>
+                                    <td>
+                                        <span class="state ${css}">
+                                            ${escapeHTML(latestText)}
+                                        </span>
+
+                                        ${row.old && time ? `
+                                            <small class="pop-time">
+                                                ${escapeHTML(time)}
+                                                · 이전 기록
+                                            </small>
+                                        ` : ""}
+                                    </td>
+                                    <td>${formatMs(row.avg1)}</td>
+                                    <td>${formatMs(row.avg6)}</td>
+                                    <td>${formatMs(row.avg12)}</td>
+                                </tr>
+                            `;
+                        }).join("")}
+                    </tbody>
+                </table>
+            </div>
+
+            <p class="pop-note">
+                국내 회선에서 실제 연결된 CDN 거점입니다.
+                최근 측정되지 않은 거점은 이전 기록을 표시하며,
+                현재 정상 여부를 보장하지 않습니다.
+            </p>
+        </details>
+    `;
+}
+
 function renderServices() {
     const services = statusData.services || [];
     const expired = stale(statusData.updated_at);
+
+    // 자동 새로고침 시 상세 정보의 펼침 상태 유지
+    document.querySelectorAll(".pop-details")
+        .forEach(detail => {
+            const id = detail.dataset.service;
+
+            if (detail.open) {
+                openedPopDetails.add(id);
+            } else {
+                openedPopDetails.delete(id);
+            }
+        });
 
     $("last-updated").textContent =
         "마지막 측정: " +
@@ -262,7 +534,7 @@ function renderServices() {
             ids: ["cloudflare", "gcore"]
         },
         {
-            name: "커뮤니티",
+            name: "저스트보드",
             ids: ["rhymix", "rhymix_gcore"]
         }
     ];
@@ -272,35 +544,24 @@ function renderServices() {
             return '<div class="service">측정 대기 중</div>';
         }
 
-        const state = expired ? "unknown" : s.status;
-        const cdn = index === 0 ? "Cloudflare" : "Gcore";
+        const state = expired
+            ? "unknown"
+            : s.status;
+
+        const cdn = index === 0
+            ? "Cloudflare"
+            : "Gcore";
+
         const valid = !expired &&
             ["operational", "degraded"].includes(state);
 
         const m = calculateMetrics(s.id, 2160);
-        const recent = calculateMetrics(s.id, 24);
 
-        const samples = history
-            .filter(row =>
-                new Date(row.time).getTime() >=
-                Date.now() - 86400000
-            )
-            .map(row => row.services?.[s.id])
-            .filter(v =>
-                v &&
-                ["operational", "degraded"].includes(v.status) &&
-                Number.isFinite(v.ms)
-            )
-            .map(v => v.ms)
-            .sort((a, b) => a - b);
-
-        function percentile(p) {
-            if (!samples.length) return null;
-
-            return samples[
-                Math.max(0, Math.ceil(samples.length * p) - 1)
-            ];
-        }
+        const source = expired
+            ? "최신 측정 정보 미확인"
+            : s.measurement_source === "korea"
+                ? `최근 측정 평균 · 국내 ${s.samples}개 회선`
+                : "최근 측정 · 해외 보조 측정";
 
         return `
             <div class="service cdn-card">
@@ -308,6 +569,7 @@ function renderServices() {
                     <span class="cdn-name ${index === 0 ? "cf" : "gc"}">
                         ${cdn}
                     </span>
+
                     <span class="state ${escapeHTML(state)}">
                         ${escapeHTML(labels[state] || state)}
                     </span>
@@ -315,6 +577,10 @@ function renderServices() {
 
                 <div class="response-large">
                     ${valid ? formatMs(s.response_ms) : "-"}
+                </div>
+
+                <div class="response-caption">
+                    ${escapeHTML(source)}
                 </div>
 
                 <div class="uptime-bar">
@@ -335,23 +601,9 @@ function renderServices() {
                     가동률 산정 표본 ${m.count}회
                 </div>
 
-                <div class="detail-grid">
-                    <span>24시간 평균</span>
-                    <strong>${formatMs(recent.avg)}</strong>
-
-                    <span>24시간 최대</span>
-                    <strong>${formatMs(recent.max)}</strong>
-
-                    <span>측정 기준</span>
-                    <strong>${
-                        expired
-                            ? "-"
-                            : s.measurement_source === "korea"
-                            ? "국내 " + s.samples + "개 노드"
-                            : "해외 보조 측정"
-                    }</strong>
-                </div>
-            </div>`;
+                ${renderPopDetails(s, expired)}
+            </div>
+        `;
     }
 
     $("services").innerHTML = groups.map(group => `
@@ -367,7 +619,6 @@ function renderServices() {
             </div>
         </div>
     `).join("");
-
 }
 
 function safeLink(value) {
@@ -696,120 +947,178 @@ function renderGuidance() {
         stale(guidanceData.updated_at) ||
         stale(statusData.updated_at);
 
-    const messages = {
-        normal: {
-            color: "normal",
-            title: "제이위키 정상 운영 중",
-            message: "기본 접속 주소를 정상적으로 이용하실 수 있습니다.",
-            url: "https://jwiki.kr",
-            button: "기본 주소로 접속"
-        },
-
-        slow_failover: {
-            color: "partial",
-            title: "기본 접속 주소 응답 지연",
-            message: "원활한 이용을 위해 대체 접속 주소를 이용해 주시기 바랍니다.",
-            url: "https://alt.jwiki.kr",
-            button: "대체 주소로 접속"
-        },
-
-        failover: {
-            color: "failover",
-            title: "기본 접속 주소 장애",
-            message: "정상화될 때까지 대체 접속 주소를 이용해 주시기 바랍니다.",
-            url: "https://alt.jwiki.kr",
-            button: "대체 주소로 접속"
-        },
-
-        partial_alt: {
-            color: "partial",
-            title: "일부 서비스 불안정",
-            message: "대체 주소로 위키를 이용할 수 있지만 일부 기능은 불안정할 수 있습니다.",
-            url: "https://alt.jwiki.kr",
-            button: "대체 주소로 접속"
-        },
-
-        outage: {
-            color: "outage",
-            title: "제이위키 접속 장애",
-            message: "현재 기본 위키 주소와 대체 위키 주소 모두 접속이 어렵습니다.",
-            url: null
-        },
-
-        primary_down: {
-            color: "partial",
-            title: "제이위키 접속 불안정",
-            message: "기본 접속 주소에서 문제가 발생하고 있으며 대체 주소도 정상 이용을 보장하기 어렵습니다.",
-            url: null
-        },
-
-        unknown: {
-            color: "unknown",
-            title: "현재 접속 상태 확인 중",
-            message: "최신 접속 상태를 확인하고 있습니다.",
-            url: null
-        }
-    };
-
-    messages.regional_slow = {
-        color: "partial",
-        title: "일부 지역 응답 지연",
-        message: "기본 주소 이용이 불편한 경우 대체 접속 주소를 이용해 주시기 바랍니다.",
-        url: "https://alt.jwiki.kr",
-        button: "대체 주소로 접속"
-    };
-
-    messages.regional_down = {
-        color: "partial",
-        title: "일부 지역 접속 장애",
-        message: "기본 주소에 접속하기 어려운 경우 대체 접속 주소를 이용해 주시기 바랍니다.",
-        url: "https://alt.jwiki.kr",
-        button: "대체 주소로 접속"
-    };
-
-    messages.regional_pending = {
-        color: "partial",
-        title: "제이위키 복구 확인 중",
-        message:
-            "일부 접속 경로의 정상화 여부를 확인하고 있습니다. 접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
-        url: "https://alt.jwiki.kr",
-        button: "대체 주소로 접속"
-    };
-
-    messages.regional_pending_no_alt = {
-        color: "partial",
-        title: "제이위키 복구 확인 중",
-        message:
-            "일부 접속 경로의 정상화 여부를 확인하고 있습니다.",
-        url: null
-    };
-
     const mode = expired
         ? "unknown"
-        : guidanceData.mode;
+        : guidanceData.mode || "unknown";
 
-    const info = messages[mode] || messages.unknown;
+    const primary = "https://jwiki.kr";
+    const alternative = "https://alt.jwiki.kr";
+
+    const messages = {
+        normal: [
+            "normal",
+            "제이위키 정상 운영 중",
+            "기본 접속 주소를 정상적으로 이용하실 수 있습니다.",
+            primary
+        ],
+
+        slow_failover: [
+            "partial",
+            "기본 접속 경로 응답 지연",
+            "접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
+            alternative
+        ],
+
+        failover: [
+            "failover",
+            "기본 접속 경로 장애",
+            "정상화될 때까지 대체 주소를 이용해 주시기 바랍니다.",
+            alternative
+        ],
+
+        regional_slow: [
+            "partial",
+            "일부 CDN 경유 경로 응답 지연",
+            "접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
+            alternative
+        ],
+
+        regional_down: [
+            "partial",
+            "일부 CDN 경유 경로 장애",
+            "접속이 어려운 경우 대체 주소를 이용해 주시기 바랍니다.",
+            alternative
+        ],
+
+        partial_alt: [
+            "partial",
+            "일부 접속 경로 불안정",
+            "대체 주소를 이용할 수 있으나 일부 접속 경로도 불안정할 수 있습니다.",
+            alternative
+        ],
+
+        primary_down: [
+            "partial",
+            "기본 접속 경로 불안정",
+            "대체 접속 경로의 정상 여부도 확인하고 있습니다.",
+            null
+        ],
+
+        regional_pending: [
+            "partial",
+            "일부 CDN 경로 정상화 확인 중",
+            "최근 정상 응답이 확인됐으나 이전에 문제가 발생한 접속 경로를 추가 확인하고 있습니다.",
+            alternative
+        ],
+
+        regional_pending_no_alt: [
+            "partial",
+            "일부 CDN 경로 정상화 확인 중",
+            "이전에 문제가 발생한 접속 경로의 현재 상태를 추가 확인하고 있습니다.",
+            null
+        ],
+
+        outage: [
+            "outage",
+            "제이위키 접속 장애",
+            "기본 위키 주소와 대체 위키 주소 모두 접속이 어렵습니다.",
+            null
+        ],
+
+        unknown: [
+            "unknown",
+            "현재 접속 상태 확인 중",
+            "최신 접속 상태를 확인하고 있습니다.",
+            null
+        ]
+    };
+
+    const [color, title, message, url] =
+        messages[mode] || messages.unknown;
+
+    const affected = [];
+
+    if (!expired) {
+        for (const service of statusData.services || []) {
+            const isPrimary = [
+                "cloudflare", "rhymix"
+            ].includes(service.id);
+
+            const cdn = isPrimary
+                ? "Cloudflare"
+                : "Gcore";
+
+            const name = [
+                "rhymix", "rhymix_gcore"
+            ].includes(service.id)
+                ? "저스트보드"
+                : "제이위키";
+
+            for (const [code, value] of Object.entries(
+                service.pops || {}
+            )) {
+                if (
+                    value.status !== "degraded" &&
+                    value.status !== "down"
+                ) continue;
+
+                const state = value.status === "down"
+                    ? "접속 오류"
+                    : "응답 지연";
+
+                affected.push(
+                    `${cdn} ${popName(code)} 경유 · ${name} ${state}`
+                );
+            }
+        }
+    }
+
+    const showExplanation = ![
+        "normal", "unknown"
+    ].includes(mode);
 
     box.className =
-        "access-guidance " + info.color;
+        "access-guidance " + color;
 
     box.innerHTML = `
         <div class="guidance-content">
             <div class="guidance-title">
-                ${escapeHTML(info.title)}
+                ${escapeHTML(title)}
             </div>
 
             <div class="guidance-message">
-                ${escapeHTML(info.message)}
+                ${escapeHTML(message)}
             </div>
+
+            ${affected.length ? `
+                <div class="guidance-affected">
+                    <strong>최근 측정에서 확인된 이상 경로</strong>
+                    ${affected.map(item => `
+                        <div>${escapeHTML(item)}</div>
+                    `).join("")}
+                </div>
+            ` : ""}
+
+            ${showExplanation ? `
+                <div class="guidance-explanation">
+                    CDN 접속 거점은 인터넷 회선과 네트워크
+                    상황에 따라 자동으로 결정됩니다.
+                    이용자가 직접 거점을 선택할 수 없으므로,
+                    연결된 거점에 따라 접속 상태가 다를 수 있습니다.
+                    특정 경유 경로의 이상이 CDN 거점 자체의
+                    장애를 의미하는 것은 아닙니다.
+                </div>
+            ` : ""}
         </div>
 
-        ${info.url ? `
+        ${url ? `
             <a class="guidance-link"
-               href="${info.url}"
+               href="${url}"
                target="_blank"
                rel="noopener noreferrer">
-                ${escapeHTML(info.button)}
+                ${url === primary
+                    ? "기본 주소로 접속"
+                    : "대체 주소로 접속"}
             </a>
         ` : ""}
     `;
