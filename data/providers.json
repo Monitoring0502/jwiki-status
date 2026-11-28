@@ -1,5 +1,5 @@
 {
-  "updated_at": "2026-11-28T00:40:26.847327+00:00",
+  "updated_at": "2026-11-28T00:45:24.761448+00:00",
   "providers": [
     {
       "name": "Cloudflare",
@@ -32,7 +32,7 @@
           "status": "operational"
         }
       ],
-      "updated_at": "2026-11-28T00:40:26.847327+00:00"
+      "updated_at": "2026-11-28T00:45:24.761448+00:00"
     },
     {
       "name": "Gcore",
@@ -40,7 +40,7 @@
       "description": "전체 공식 서비스 상태 · CDN 이외 제품 포함",
       "url": "https://status.gcore.com",
       "components": [],
-      "updated_at": "2026-11-28T00:40:26.847327+00:00"
+      "updated_at": "2026-11-28T00:45:24.761448+00:00"
     },
     {
       "name": "Vultr Tokyo",
@@ -57,7 +57,7 @@
           "status": "operational"
         }
       ],
-      "updated_at": "2026-11-28T00:40:26.847327+00:00"
+      "updated_at": "2026-11-28T00:45:24.761448+00:00"
     }
   ],
   "maintenance": [
