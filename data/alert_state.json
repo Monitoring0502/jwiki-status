@@ -9,12 +9,12 @@
     "count": 2,
     "confirmed": "up"
   },
-  "last_measurement": "2026-11-28T06:43:01.370924+00:00",
-  "mode": "partial_alt",
+  "last_measurement": "2026-11-28T06:44:04.116221+00:00",
+  "mode": "regional_pending_no_alt",
   "announced_mode": "normal",
-  "candidate_mode": "partial_alt",
+  "candidate_mode": "regional_pending_no_alt",
   "candidate_count": 1,
   "regional_pending": {
-    "9de95ca0b4a4bfbd2eeef6e25ada7026fed481bd888c5c4899aac728e93010b2": 0
+    "9de95ca0b4a4bfbd2eeef6e25ada7026fed481bd888c5c4899aac728e93010b2": 1
   }
 }
