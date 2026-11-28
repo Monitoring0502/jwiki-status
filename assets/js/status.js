@@ -756,10 +756,6 @@ function renderNotices() {
         n => !finished.has(n.status)
     );
 
-    const past = notices.filter(
-        n => finished.has(n.status)
-    );
-
     const providerFresh = !stale(providerData.updated_at);
 
     const partialFailure = (providerData.providers || [])
@@ -789,15 +785,6 @@ function renderNotices() {
             : "공식 장애 정보 미확인"
     );
 
-    renderItems(
-        "past-incidents",
-        [...past, ...(providerData.archive || [])]
-            .sort((a, b) =>
-                new Date(b.start || b.archived_at || 0) -
-                new Date(a.start || a.archived_at || 0)
-            ),
-        "등록된 과거 장애 및 점검 이력이 없습니다."
-    );
 }
 
 function drawChart() {
@@ -1126,7 +1113,11 @@ function renderGuidance() {
 
 function renderAlerts() {
     const items = Array.isArray(alertData)
-        ? [...alertData].reverse()
+        ? [...alertData]
+            .sort((a, b) =>
+                new Date(b.time) - new Date(a.time)
+            )
+            .slice(0, 5)
         : [];
 
     const alternativeTypes = [
