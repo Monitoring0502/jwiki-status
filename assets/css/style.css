@@ -1040,3 +1040,35 @@ section {
         font-size: 11px;
     }
 }
+
+.state.slow {
+    color: #a58a20;
+}
+
+.state.degraded {
+    color: #d58b17;
+}
+
+.state.severe {
+    color: #e56b24;
+}
+
+.state.down {
+    color: #dc4545;
+}
+
+[data-theme="dark"] .state.slow {
+    color: #d6ba45;
+}
+
+[data-theme="dark"] .state.degraded {
+    color: #f0b232;
+}
+
+[data-theme="dark"] .state.severe {
+    color: #ff9454;
+}
+
+[data-theme="dark"] .state.down {
+    color: #ff6464;
+}

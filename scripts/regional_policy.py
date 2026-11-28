@@ -59,7 +59,22 @@ def regional_rows(regional, now):
 
 
 def evaluate(services, regional, state, now, new_sample, gap):
-    rows = regional_rows(regional, now)
+    rows = [
+        dict(row)
+        for row in regional_rows(regional, now)
+    ]
+
+    # 1.5~2.5초 미만은 응답 지연으로 표시하되
+    # 대체 접속 판단에서는 접속 가능한 상태로 처리
+    for row in rows:
+        ms = row.get("response_ms")
+
+        if (
+            row["status"] == "degraded"
+            and isinstance(ms, (int, float))
+            and ms < 2500
+        ):
+            row["status"] = "operational"
 
     grouped = {
         sid: [

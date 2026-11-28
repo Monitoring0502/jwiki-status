@@ -256,6 +256,61 @@ const POP_NAMES = {
     UNKNOWN: "거점 미확인"
 };
 
+function performanceGrade(state, ms, suppliedGrade = null) {
+    const grades = {
+        operational: {
+            label: "정상",
+            css: "operational"
+        },
+        slow: {
+            label: "응답 지연",
+            css: "slow"
+        },
+        degraded: {
+            label: "성능 저하",
+            css: "degraded"
+        },
+        severe: {
+            label: "심각한 응답 지연",
+            css: "severe"
+        },
+        partial_down: {
+            label: "일부 접속 장애",
+            css: "down"
+        },
+        down: {
+            label: "접속 장애",
+            css: "down"
+        },
+        unknown: {
+            label: "미확인",
+            css: "unknown"
+        }
+    };
+
+    if (state === "unknown") {
+        return grades.unknown;
+    }
+
+    if (suppliedGrade && grades[suppliedGrade]) {
+        return grades[suppliedGrade];
+    }
+
+    if (state === "down") {
+        return grades.down;
+    }
+
+    if (Number.isFinite(ms)) {
+        if (ms >= 5000) return grades.severe;
+        if (ms >= 2500) return grades.degraded;
+        if (ms >= 1500) return grades.slow;
+    }
+
+    return state === "degraded"
+        ? grades.degraded
+        : grades.operational;
+}
+
 function popName(code) {
     return POP_NAMES[code]
         ? code === "UNKNOWN"
@@ -359,6 +414,7 @@ function popStatistics(id, currentPops = {}) {
         return {
             code,
             latest: latest?.ms ?? null,
+            maximum: latest?.max_ms ?? latest?.ms ?? null,
             status: currentValid
                 ? current.status
                 : latest?.status || "unknown",
@@ -401,10 +457,13 @@ function renderPopDetails(service, expired) {
         ${problems.length ? `
             <div class="pop-problems">
                 ${problems.map(code => {
-                    const state = pops[code].status;
-                    const label = state === "down"
-                        ? "접속 오류"
-                        : "응답 지연";
+                    const grade = performanceGrade(
+                        pops[code].status,
+                        pops[code].max_ms
+                    );
+
+                    const state = grade.css;
+                    const label = grade.label;
 
                     return `
                         <div class="state ${state}">
@@ -441,9 +500,14 @@ function renderPopDetails(service, expired) {
                     </thead>
                     <tbody>
                         ${statistics.map(row => {
+                            const grade = performanceGrade(
+                                row.status,
+                                row.maximum
+                            );
+
                             const css = row.old
                                 ? "unknown"
-                                : row.status;
+                                : grade.css;
 
                             const time = row.time
                                 ? new Date(row.time)
@@ -548,6 +612,12 @@ function renderServices() {
             ? "unknown"
             : s.status;
 
+        const grade = performanceGrade(
+            state,
+            s.max_ms ?? s.response_ms,
+            s.grade
+        );
+
         const cdn = index === 0
             ? "Cloudflare"
             : "Gcore";
@@ -570,8 +640,8 @@ function renderServices() {
                         ${cdn}
                     </span>
 
-                    <span class="state ${escapeHTML(state)}">
-                        ${escapeHTML(labels[state] || state)}
+                    <span class="state ${grade.css}">
+                        ${escapeHTML(grade.label)}
                     </span>
                 </div>
 
@@ -932,96 +1002,39 @@ function renderGuidance() {
 
     const expired =
         stale(guidanceData.updated_at) ||
-        stale(statusData.updated_at);
-
-    const mode = expired
-        ? "unknown"
-        : guidanceData.mode || "unknown";
+        stale(statusData.updated_at) ||
+        new Date(guidanceData.updated_at).getTime() !==
+        new Date(statusData.updated_at).getTime();
 
     const primary = "https://jwiki.kr";
     const alternative = "https://alt.jwiki.kr";
 
-    const messages = {
-        normal: [
-            "normal",
-            "제이위키 정상 운영 중",
-            "기본 접속 주소를 정상적으로 이용하실 수 있습니다.",
-            primary
-        ],
-
-        slow_failover: [
-            "partial",
-            "기본 접속 경로 응답 지연",
-            "접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
-            alternative
-        ],
-
-        failover: [
-            "failover",
-            "기본 접속 경로 장애",
-            "정상화될 때까지 대체 주소를 이용해 주시기 바랍니다.",
-            alternative
-        ],
-
-        regional_slow: [
-            "partial",
-            "일부 CDN 경유 경로 응답 지연",
-            "접속이 불편한 경우 대체 주소를 이용해 주시기 바랍니다.",
-            alternative
-        ],
-
-        regional_down: [
-            "partial",
-            "일부 CDN 경유 경로 장애",
-            "접속이 어려운 경우 대체 주소를 이용해 주시기 바랍니다.",
-            alternative
-        ],
-
-        partial_alt: [
-            "partial",
-            "일부 접속 경로 불안정",
-            "대체 주소를 이용할 수 있으나 일부 접속 경로도 불안정할 수 있습니다.",
-            alternative
-        ],
-
-        primary_down: [
-            "partial",
-            "기본 접속 경로 불안정",
-            "대체 접속 경로의 정상 여부도 확인하고 있습니다.",
-            null
-        ],
-
-        regional_pending: [
-            "partial",
-            "일부 CDN 경로 정상화 확인 중",
-            "최근 정상 응답이 확인됐으나 이전에 문제가 발생한 접속 경로를 추가 확인하고 있습니다.",
-            alternative
-        ],
-
-        regional_pending_no_alt: [
-            "partial",
-            "일부 CDN 경로 정상화 확인 중",
-            "이전에 문제가 발생한 접속 경로의 현재 상태를 추가 확인하고 있습니다.",
-            null
-        ],
-
-        outage: [
-            "outage",
-            "제이위키 접속 장애",
-            "기본 위키 주소와 대체 위키 주소 모두 접속이 어렵습니다.",
-            null
-        ],
-
-        unknown: [
-            "unknown",
-            "현재 접속 상태 확인 중",
-            "최신 접속 상태를 확인하고 있습니다.",
-            null
-        ]
+    const fallback = {
+        color: "unknown",
+        title: "서비스 상태 확인 중",
+        message: "최신 접속 상태를 확인하고 있습니다.",
+        url: null,
+        primary_status: "미확인",
+        alternative_status: "미확인"
     };
 
-    const [color, title, message, url] =
-        messages[mode] || messages.unknown;
+    const info = expired
+        ? fallback
+        : guidanceData.display || fallback;
+
+    const color = [
+        "normal",
+        "partial",
+        "failover",
+        "outage",
+        "unknown"
+    ].includes(info.color)
+        ? info.color
+        : "unknown";
+
+    const url = [primary, alternative].includes(info.url)
+        ? info.url
+        : null;
 
     const affected = [];
 
@@ -1035,7 +1048,7 @@ function renderGuidance() {
                 ? "Cloudflare"
                 : "Gcore";
 
-            const name = [
+            const serviceName = [
                 "rhymix", "rhymix_gcore"
             ].includes(service.id)
                 ? "저스트보드"
@@ -1044,42 +1057,47 @@ function renderGuidance() {
             for (const [code, value] of Object.entries(
                 service.pops || {}
             )) {
-                if (
-                    value.status !== "degraded" &&
-                    value.status !== "down"
-                ) continue;
+                const grade = performanceGrade(
+                    value.status,
+                    value.max_ms ?? value.ms
+                );
 
-                const state = value.status === "down"
-                    ? "접속 오류"
-                    : "응답 지연";
+                if ([
+                    "operational",
+                    "unknown"
+                ].includes(grade.css)) {
+                    continue;
+                }
 
                 affected.push(
-                    `${cdn} ${popName(code)} 경유 · ${name} ${state}`
+                    `${cdn} ${popName(code)} CDN 경로` +
+                    ` · ${serviceName} ${grade.label}`
                 );
             }
         }
     }
 
-    const showExplanation = ![
-        "normal", "unknown"
-    ].includes(mode);
+    const showExplanation =
+        affected.length > 0 ||
+        ["partial", "failover", "outage"].includes(color);
 
-    box.className =
-        "access-guidance " + color;
+    box.className = "access-guidance " + color;
 
     box.innerHTML = `
         <div class="guidance-content">
+
             <div class="guidance-title">
-                ${escapeHTML(title)}
+                ${escapeHTML(info.title)}
             </div>
 
             <div class="guidance-message">
-                ${escapeHTML(message)}
+                ${escapeHTML(info.message)}
             </div>
 
             ${affected.length ? `
                 <div class="guidance-affected">
-                    <strong>최근 측정에서 확인된 이상 경로</strong>
+                    <strong>최근 확인된 CDN 경로 이상</strong>
+
                     ${affected.map(item => `
                         <div>${escapeHTML(item)}</div>
                     `).join("")}
@@ -1091,11 +1109,13 @@ function renderGuidance() {
                     CDN 접속 거점은 인터넷 회선과 네트워크
                     상황에 따라 자동으로 결정됩니다.
                     이용자가 직접 거점을 선택할 수 없으므로,
-                    연결된 거점에 따라 접속 상태가 다를 수 있습니다.
-                    특정 경유 경로의 이상이 CDN 거점 자체의
+                    연결된 CDN 경로에 따라 접속 상태가
+                    다를 수 있습니다.
+                    CDN 경로의 이상이 해당 거점 자체의
                     장애를 의미하는 것은 아닙니다.
                 </div>
             ` : ""}
+
         </div>
 
         ${url ? `
@@ -1103,9 +1123,11 @@ function renderGuidance() {
                href="${url}"
                target="_blank"
                rel="noopener noreferrer">
+
                 ${url === primary
                     ? "기본 주소로 접속"
                     : "대체 주소로 접속"}
+
             </a>
         ` : ""}
     `;

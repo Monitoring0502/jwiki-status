@@ -4,6 +4,7 @@ import re
 
 from pathlib import Path
 from datetime import datetime, timezone, timedelta
+from public_guidance import build_display
 
 DATA = Path("data")
 
@@ -147,8 +148,16 @@ def main():
             "pops": pops
         }
 
+    guidance = read(DATA / "guidance.json")
+
+    guidance["display"] = build_display(
+        status,
+        guidance
+    )
+
     write(DATA / "status.json", status)
     write(DATA / "history.json", history)
+    write(DATA / "guidance.json", guidance)
 
     print("Public CDN metrics updated")
 

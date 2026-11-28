@@ -496,7 +496,8 @@ def main():
             "city": row.get("city"),
             "asn": row.get("asn"),
             "pop": row.get("pop"),
-            "status": row.get("status")
+            "status": row.get("status"),
+            "response_ms": row.get("response_ms")
         }
         for sid, rows in results.items()
         for row in rows

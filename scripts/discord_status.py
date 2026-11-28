@@ -183,29 +183,48 @@ def build_payload():
         and measured == guidance_time
     )
 
-    mode = (
-        guidance.get("mode", "unknown")
-        if valid else "unknown"
-    )
-
-    color, title, description, url = MODES.get(
-        mode, MODES["unknown"]
-    )
-
-    services = {
-        s["id"]: s.get("status", "unknown")
-        for s in status.get("services", [])
-        if valid
+    fallback = {
+        "color": "unknown",
+        "title": "서비스 상태 확인 중",
+        "message": "최신 접속 상태를 확인하고 있습니다.",
+        "url": None,
+        "primary_status": "미확인",
+        "alternative_status": "미확인"
     }
 
-    primary_status = route_status(
-        services,
-        ["cloudflare", "rhymix"]
+    info = (
+        guidance.get("display") or fallback
+        if valid else fallback
     )
 
-    alternative_status = route_status(
-        services,
-        ["gcore", "rhymix_gcore"]
+    color = {
+        "normal": "normal",
+        "partial": "warning",
+        "failover": "warning",
+        "outage": "down",
+        "unknown": "unknown"
+    }.get(info.get("color"), "unknown")
+
+    title = info.get("title", fallback["title"])
+
+    description = info.get(
+        "message",
+        fallback["message"]
+    )
+
+    url = info.get("url")
+
+    if url not in (PRIMARY, ALTERNATIVE):
+        url = None
+
+    primary_status = info.get(
+        "primary_status",
+        "미확인"
+    )
+
+    alternative_status = info.get(
+        "alternative_status",
+        "미확인"
     )
 
     if measured:
@@ -260,7 +279,7 @@ def build_payload():
         )
 
     buttons.append(
-        make_button("상세 운영 현황", STATUS_PAGE)
+        make_button("서비스 상태", STATUS_PAGE)
     )
 
     return {
