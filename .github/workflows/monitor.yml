@@ -26,6 +26,12 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v5
+        with:
+          ref: main
+          fetch-depth: 0
+
+      - name: Synchronize latest monitoring data
+        run: git pull --ff-only origin main
 
       - name: Setup Python
         uses: actions/setup-python@v6
@@ -52,6 +58,26 @@ jobs:
 
       - name: Merge regional response metrics
         run: python scripts/merge_regional.py
+      
+      - name: Save monitoring results
+        run: |
+          git config user.name "jWiki Status Bot"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          git add data/status.json \
+            data/history.json \
+            data/providers.json \
+            data/alert_state.json \
+            data/alerts.json \
+            data/guidance.json \
+            rss.xml
+
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update service status"
+            git push origin HEAD:main
+          fi
 
       - name: Update Discord status message
         continue-on-error: true
@@ -59,21 +85,6 @@ jobs:
           DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
           DISCORD_MESSAGE_ID: ${{ vars.DISCORD_MESSAGE_ID }}
         run: python scripts/discord_status.py
-      
-      - name: Save monitoring results
-        run: |
-          git config user.name "jWiki Status Bot"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-
-          git add data/status.json data/history.json data/providers.json data/alert_state.json data/alerts.json data/guidance.json rss.xml
-
-          if git diff --cached --quiet; then
-            echo "No changes"
-          else
-            git commit -m "Update service status"
-            git pull --rebase origin main
-            git push origin HEAD:main
-          fi
 
       - name: Prepare website
         run: |
