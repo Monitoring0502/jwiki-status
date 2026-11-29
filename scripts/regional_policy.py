@@ -64,6 +64,24 @@ def evaluate(services, regional, state, now, new_sample, gap):
         for row in regional_rows(regional, now)
     ]
 
+    metrics = regional.get("public_metrics", {})
+
+    # 단일 거점 미확인 연결 실패는
+    # 자동 대체 접속 판단에서 제외
+    rows = [
+        row for row in rows
+        if not (
+            metrics.get(
+                row["service"], {}
+            ).get("isolated_failure", False)
+            and row["status"] == "down"
+            and (
+                not row.get("pop")
+                or row.get("pop") == "UNKNOWN"
+            )
+        )
+    ]
+
     # 1.5~2.5초 미만은 응답 지연으로 표시하되
     # 대체 접속 판단에서는 접속 가능한 상태로 처리
     for row in rows:

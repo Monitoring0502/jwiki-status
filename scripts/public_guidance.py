@@ -21,7 +21,11 @@ def service_grade(service):
 
     if any(
         p.get("status") == "down"
-        for p in pops.values()
+        and not (
+            code == "UNKNOWN"
+            and service.get("isolated_failure", False)
+        )
+        for code, p in pops.items()
     ):
         return "partial_down"
 
@@ -228,6 +232,37 @@ def build_display(status, guidance):
             "최근 측정에서 기본 및 대체 위키 주소 "
             "모두 접속 장애가 확인됐습니다."
         )
+
+    # 주요 서비스는 정상이나 일부 회선 연결 실패
+    if mode == "normal" and color == "normal":
+        affected = [
+            s for s in services.values()
+            if s.get("isolated_failure", False)
+        ]
+
+        if affected:
+            title = "제이위키 운영 중"
+
+            message = (
+                "대부분의 측정 회선에서 정상 접속이 "
+                "확인됐습니다. 일부 측정 회선에서 "
+                "연결 실패가 확인되어 기본 주소 이용을 "
+                "권장합니다."
+            )
+
+            url = PRIMARY
+
+            if any(
+                s["id"] in ("cloudflare", "rhymix")
+                for s in affected
+            ):
+                cf_label += " (일부 연결 실패)"
+
+            if any(
+                s["id"] in ("gcore", "rhymix_gcore")
+                for s in affected
+            ):
+                gc_label += " (일부 연결 실패)"
 
     return {
         "color": color,

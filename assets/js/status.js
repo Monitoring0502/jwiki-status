@@ -260,6 +260,7 @@ const POP_NAMES = {
     SIN: "싱가포르",
     TPE: "타이베이",
     PUS: "부산",
+    PDX: "포틀랜드",
     UNKNOWN: "거점 미확인"
 };
 
@@ -387,7 +388,9 @@ function popStatistics(id, currentPops = {}) {
         return count ? total / count : null;
     }
 
-    return [...codes].sort((a, b) => {
+    return [...codes]
+        .filter(code => code !== "UNKNOWN")
+        .sort((a, b) => {
         const ai = knownCodes.indexOf(a);
         const bi = knownCodes.indexOf(b);
 
@@ -443,8 +446,20 @@ function renderPopDetails(service, expired) {
 
     const measured = Object.keys(pops)
         .filter(code =>
+            code !== "UNKNOWN" &&
             pops[code].status !== "unknown"
         );
+
+    const unlocatedFailures = expired
+        ? 0
+        : Number(service.unlocated_failures || 0);
+
+    const attempted = Number(
+        service.attempted || 0
+    );
+
+    const isolated = !expired &&
+        service.isolated_failure === true;
 
     const names = measured.map(popName);
 
@@ -461,6 +476,15 @@ function renderPopDetails(service, expired) {
         ? "open" : "";
 
     return `
+        ${unlocatedFailures > 0 ? `
+            <div class="pop-problems">
+                <div class="state ${isolated ? "unknown" : "down"}">
+                    일부 측정 회선 연결 실패
+                    (${unlocatedFailures}/${attempted})
+                </div>
+            </div>
+        ` : ""}
+
         ${problems.length ? `
             <div class="pop-problems">
                 ${problems.map(code => {
@@ -1064,6 +1088,19 @@ function renderGuidance() {
             for (const [code, value] of Object.entries(
                 service.pops || {}
             )) {
+                if (code === "UNKNOWN") {
+                    if (
+                        value.status === "down" &&
+                        !service.isolated_failure
+                    ) {
+                        affected.push(
+                            `${cdn} · ${serviceName} 일부 회선 접속 장애`
+                        );
+                    }
+
+                    continue;
+                }
+
                 const grade = performanceGrade(
                     value.status,
                     value.max_ms ?? value.ms

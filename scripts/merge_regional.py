@@ -139,6 +139,18 @@ def main():
         service["max_ms"] = max_ms
         service["pops"] = pops
 
+        service["isolated_failure"] = bool(
+            local.get("isolated_failure", False)
+        )
+
+        service["unlocated_failures"] = local.get(
+            "unlocated_failures", 0
+        )
+
+        service["attempted"] = local.get(
+            "attempted", 0
+        )
+
         latest["services"][sid] = {
             "status": service["status"],
             "ms": service["response_ms"],

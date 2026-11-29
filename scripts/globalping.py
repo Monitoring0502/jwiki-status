@@ -265,6 +265,42 @@ def measure(target, locations):
 
     return target["id"], []
 
+def isolated_failure(rows):
+    domestic = [
+        r for r in rows
+        if r.get("country") == "KR"
+    ]
+
+    successful = [
+        r for r in domestic
+        if r.get("status") in (
+            "operational", "degraded"
+        )
+        and isinstance(
+            r.get("response_ms"), (int, float)
+        )
+    ]
+
+    failed = [
+        r for r in domestic
+        if r.get("status") == "down"
+    ]
+
+    successful_asns = {
+        r["asn"] for r in successful
+        if r.get("asn")
+    }
+
+    return (
+        len(domestic) == 5
+        and len(successful) == 4
+        and len(failed) == 1
+        and len(successful_asns) >= 2
+        and not re.fullmatch(
+            r"[A-Z]{3}",
+            str(failed[0].get("pop") or "").upper()
+        )
+    )
 
 def main():
     # 이전 측정 결과의 재사용 방지
@@ -631,6 +667,39 @@ def main():
             }
 
     output["pop_metrics"] = pop_metrics
+
+    # 단일 거점 미확인 연결 실패는 별도로 분류
+    for sid, rows in results.items():
+        metric = output["public_metrics"].get(sid)
+
+        if metric is None:
+            continue
+
+        metric["isolated_failure"] = isolated_failure(rows)
+
+        metric["unlocated_failures"] = sum(
+            1 for r in rows
+            if r.get("country") == "KR"
+            and r.get("status") == "down"
+            and not re.fullmatch(
+                r"[A-Z]{3}",
+                str(r.get("pop") or "").upper()
+            )
+        )
+
+        metric["attempted"] = sum(
+            1 for r in rows
+            if r.get("country") == "KR"
+        )
+
+        if metric["isolated_failure"]:
+            maximum = metric.get("max_ms") or 0
+
+            metric["status"] = (
+                "degraded"
+                if maximum >= SLOW_MS
+                else "operational"
+            )
 
     OUTPUT.write_text(
         json.dumps(output),
