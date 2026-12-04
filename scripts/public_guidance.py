@@ -211,19 +211,44 @@ def build_display(status, guidance):
     ):
         color = "partial"
         title = "일부 CDN 경로 정상화 확인 중"
+
         message = (
-            "최근 정상 응답이 확인됐으나 이전에 문제가 "
-            "발생한 CDN 경로의 정상화 여부를 확인하고 있습니다."
+            "이전에 문제가 발생한 기본 주소의 "
+            "일부 CDN 경로에 대해 정상화 여부를 "
+            "확인하고 있습니다."
         )
 
         cf_label = "정상화 확인 중"
 
-        if mode == "regional_pending":
+        if cf == "operational":
+            message += (
+                " 현재 측정 결과를 기준으로 "
+                "기본 주소 이용을 권장합니다."
+            )
+            url = PRIMARY
+
+        elif (
+            mode == "regional_pending"
+            and gc == "operational"
+            and GRADES[cf][0] > GRADES[gc][0]
+        ):
             message += (
                 " 접속이 불편한 경우 대체 주소를 "
                 "이용해 주시기 바랍니다."
             )
             url = ALTERNATIVE
+
+        elif cf == "slow":
+            message += (
+                " 현재 기본 주소를 이용할 수 있습니다."
+            )
+            url = PRIMARY
+
+        else:
+            message += (
+                " 현재 접속 상태를 추가로 확인하고 있습니다."
+            )
+            url = None
 
     elif mode == "outage":
         color = "outage"
