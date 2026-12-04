@@ -200,12 +200,12 @@ def summarize(target, measurement):
         ):
             prefix = gc_edge.split("-", 1)[0].lower()
 
-        pop = {
-            "os1": "KIX",
-            "cc1": "NRT",
-            "hk2": "HKG",
-            "kx": "ICN"
-        }.get(prefix)
+            pop = {
+                "os1": "KIX",
+                "cc1": "NRT",
+                "hk2": "HKG",
+                "kx": "ICN"
+            }.get(prefix)
 
         rows.append({
             "id": target["id"],
