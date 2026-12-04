@@ -87,6 +87,7 @@ def normalize_status(value):
         "down": "down",
         "hasissues": "degraded",
         "undermaintenance": "under_maintenance",
+        "oneundermaintenance": "under_maintenance",
         "someundermaintenance": "under_maintenance",
         "notstartedyet": "scheduled",
         "scheduled": "scheduled",
