@@ -1,0 +1,21 @@
+{
+  "primary": {
+    "candidate": "up",
+    "count": 2,
+    "confirmed": "up"
+  },
+  "alternative": {
+    "candidate": "up",
+    "count": 2,
+    "confirmed": "up"
+  },
+  "last_measurement": "2026-12-05T22:55:20.980236+00:00",
+  "mode": "regional_pending",
+  "announced_mode": "normal",
+  "candidate_mode": "regional_pending",
+  "candidate_count": 2,
+  "regional_pending": {
+    "aacbc10448be7e1a04d52488afcdcb4a03b32d6dc0709a8f532ce139b76fc718": 0,
+    "08df4654503d7a1fa3d10adc964c4692235b26a391598823cf923ed15a1d21c5": 0
+  }
+}
