@@ -20,6 +20,9 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
+    outputs:
+      snapshot_time: ${{ steps.prepare.outputs.snapshot_time }}
+
     permissions:
       contents: write
 
@@ -135,6 +138,7 @@ jobs:
         run: python scripts/discord_status.py
 
       - name: Prepare website
+        id: prepare
         run: |
           mkdir -p _site/data
 
@@ -203,6 +207,11 @@ jobs:
           )
 
           print("Dashboard snapshot created:", stamp)
+
+          import os
+
+          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
+              f.write(f"snapshot_time={stamp}\n")
           PY
 
           if [ -f CNAME ]; then
@@ -233,3 +242,31 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Verify published dashboard
+        env:
+          EXPECTED: ${{ needs.monitor.outputs.snapshot_time }}
+        shell: bash
+        run: |
+          for ATTEMPT in $(seq 1 10); do
+            echo "Verification attempt: $ATTEMPT / 10"
+
+            ACTUAL=$(curl -fsS \
+              --max-time 15 \
+              -H 'Cache-Control: no-cache' \
+              "https://status.jwiki.kr/data/dashboard.json?_t=$(date +%s%N)" \
+              | jq -r '.updated_at' || true)
+
+            echo "Expected: $EXPECTED"
+            echo "Published: $ACTUAL"
+
+            if [ "$ACTUAL" = "$EXPECTED" ]; then
+              echo "Published dashboard verified"
+              exit 0
+            fi
+
+            sleep 10
+          done
+
+          echo "::error::Published dashboard is stale"
+          exit 1
