@@ -197,25 +197,64 @@ function calculateMetrics(id, hours) {
     };
 }
 
+// Daily colours describe availability and sustained disruption, not every
+// transient delay. Raw measurements remain available in the charts.
+function dailyGrade(day) {
+    if (!day || day.total < 6) return "unknown";
+
+    const uptime = (day.total - day.down) / day.total;
+    if (uptime < 0.95) return "down";
+
+    const sustained = day.longestIssueRun >= 3 ||
+        (day.issues >= 3 && day.issues / day.total >= 0.05);
+
+    return uptime < 0.995 || sustained ? "degraded" : "operational";
+}
+
 function dailyStatus(id) {
     const days = new Map();
 
-    for (const record of history) {
-        const value = record.services?.[id];
-
-        if (!value || value.status === "unknown") continue;
-
+    // Sort a copy so consecutive measurements are evaluated chronologically.
+    for (const record of [...history].sort((a, b) =>
+        Date.parse(a.time) - Date.parse(b.time)
+    )) {
         const key = dateKey(record.time);
-        const old = days.get(key) || {
-            total: 0, down: 0, slow: 0
+        const value = record.services?.[id];
+        if (!value || !["operational", "degraded", "down"].includes(value.status)) {
+            const day = days.get(key);
+            if (day) {
+                day.issueRun = 0;
+                day.previousTime = null;
+            }
+            continue;
+        }
+
+        const time = Date.parse(record.time);
+        const day = days.get(key) || {
+            total: 0, down: 0, issues: 0,
+            issueRun: 0, longestIssueRun: 0, previousTime: null
         };
 
-        old.total++;
+        const ms = value.max_ms ?? value.ms;
+        const partialDown = Object.values(value.pops ?? {}).some(
+            pop => pop.status === "down"
+        );
+        const issue = value.status === "down" || partialDown ||
+            (Number.isFinite(ms) ? ms >= 2500 : value.status === "degraded");
 
-        if (value.status === "down") old.down++;
-        if (value.status === "degraded") old.slow++;
-
-        days.set(key, old);
+        day.total++;
+        if (value.status === "down") day.down++;
+        if (issue) {
+            day.issues++;
+            day.issueRun = day.previousTime !== null &&
+                time - day.previousTime <= 10 * 60 * 1000
+                ? day.issueRun + 1 : 1;
+            day.longestIssueRun = Math.max(day.longestIssueRun, day.issueRun);
+        } else {
+            day.issueRun = 0;
+        }
+        day.previousTime = time;
+        days.set(key, day);
     }
 
     return Array.from({ length: 90 }, (_, i) => {
@@ -225,20 +264,17 @@ function dailyStatus(id) {
 
         const key = dateKey(date);
         const day = days.get(key);
-
-        let state = "unknown";
-        let detail = "측정 기록 없음";
+        const state = dailyGrade(day);
+        let detail = "\uCE21\uC815 \uAE30\uB85D \uC5C6\uC74C";
 
         if (day) {
-            state = day.down
-                ? "down"
-                : day.slow
-                    ? "degraded"
-                    : "operational";
-
-            detail = (
+            const uptime = (
                 (day.total - day.down) / day.total * 100
-            ).toFixed(2) + "%";
+            ).toFixed(2);
+            detail = `${uptime}% | \uCE21\uC815 ${day.total}\uD68C | \uC9C0\uC5F0\u00B7\uC7A5\uC560 ${day.issues}\uD68C`;
+            if (state === "unknown") {
+                detail += " (\uCE21\uC815 \uBD80\uC871)";
+            }
         }
 
         return `

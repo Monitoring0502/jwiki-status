@@ -13,6 +13,8 @@ VALID = {"operational", "degraded", "down"}
 BAD = {"degraded", "down"}
 
 MIN_ASNS = 2
+RECOVERY_WINDOW = timedelta(minutes=30)
+RECOVERY_MAX_GAP = timedelta(minutes=10)
 
 
 def route_key(row):
@@ -196,6 +198,40 @@ def evaluate(services, regional, state, now, new_sample, gap):
                 # 해당 PoP를 다시 측정하지 못했다면
                 # 복구 확인 횟수를 인정하지 않는다.
                 pending[key] = 0
+
+        # Alternative recovery evidence when the original PoP is no longer
+        # selected by the regional probes. Never rely on overseas fallback.
+        verified_healthy = bool(pending) and all(
+            enough(sid)
+            and all(r["status"] == "operational" for r in grouped[sid])
+            for sid in PRIMARY
+        )
+
+        if verified_healthy:
+            sampled = datetime.fromisoformat(regional["updated_at"])
+            try:
+                since = datetime.fromisoformat(state["regional_healthy_since"])
+                last = datetime.fromisoformat(state["regional_healthy_last"])
+                consecutive = (
+                    not gap
+                    and since <= last < sampled
+                    and sampled - last <= RECOVERY_MAX_GAP
+                )
+            except (KeyError, ValueError, TypeError):
+                consecutive = False
+
+            if not consecutive:
+                since = sampled
+
+            state["regional_healthy_since"] = since.isoformat()
+            state["regional_healthy_last"] = sampled.isoformat()
+
+            if sampled - since >= RECOVERY_WINDOW:
+                pending.clear()
+
+        if not verified_healthy or not pending:
+            state.pop("regional_healthy_since", None)
+            state.pop("regional_healthy_last", None)
 
         state["regional_pending"] = pending
 
