@@ -20,9 +20,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
-    outputs:
-      snapshot_time: ${{ steps.prepare.outputs.snapshot_time }}
-
     permissions:
       contents: write
 
@@ -95,6 +92,9 @@ jobs:
       - name: Clean expired monitoring data
         run: python scripts/cleanup.py
 
+      - name: Build public dashboard
+        run: python scripts/build_dashboard.py
+
       - name: Save monitoring data snapshot
         shell: bash
         run: |
@@ -115,7 +115,8 @@ jobs:
             data/providers.json \
             data/alert_state.json \
             data/alerts.json \
-            data/guidance.json
+            data/guidance.json \
+            data/dashboard.json
 
           TREE=$(git write-tree)
 
@@ -138,95 +139,28 @@ jobs:
         run: python scripts/discord_status.py
 
       - name: Prepare website
-        id: prepare
+        if: github.event_name == 'push'
         run: |
           mkdir -p _site/data
-
           cp index.html _site/
           cp -r assets _site/
-
-          cp data/status.json _site/data/
-          cp data/history.json _site/data/
-          cp data/providers.json _site/data/
-          cp data/guidance.json _site/data/
-          cp data/notices.json _site/data/
-          cp data/alerts.json _site/data/
-
-          python - <<'PY'
-          import json
-          from pathlib import Path
-
-          base = Path("_site/data")
-
-          def read(name):
-              return json.loads(
-                  (base / name).read_text(encoding="utf-8")
-              )
-
-          status = read("status.json")
-          guidance = read("guidance.json")
-          history = read("history.json")
-          providers = read("providers.json")
-          notices = read("notices.json")
-          alerts = read("alerts.json")
-
-          stamp = status["updated_at"]
-
-          if guidance["updated_at"] != stamp:
-              raise SystemExit("Guidance timestamp mismatch")
-
-          if not history or history[-1]["time"] != stamp:
-              raise SystemExit("History timestamp mismatch")
-
-          alerts.sort(key=lambda item: item["time"])
-          alerts = alerts[-5:]
-
-          dashboard = {
-              "schema": 1,
-              "updated_at": stamp,
-              "status": status,
-              "guidance": guidance,
-              "history": history,
-              "providers": providers,
-              "notices": notices,
-              "alerts": alerts
-          }
-
-          (base / "dashboard.json").write_text(
-              json.dumps(
-                  dashboard,
-                  ensure_ascii=False,
-                  separators=(",", ":")
-              ),
-              encoding="utf-8"
-          )
-
-          (base / "alerts.json").write_text(
-              json.dumps(alerts, ensure_ascii=False),
-              encoding="utf-8"
-          )
-
-          print("Dashboard snapshot created:", stamp)
-
-          import os
-
-          with open(os.environ["GITHUB_OUTPUT"], "a") as f:
-              f.write(f"snapshot_time={stamp}\n")
-          PY
-
+          cp data/status.json data/history.json data/providers.json \
+            data/guidance.json data/notices.json data/alerts.json \
+            data/dashboard.json _site/data/
           if [ -f CNAME ]; then
             cp CNAME _site/
           fi
-
           touch _site/.nojekyll
 
       - name: Upload Pages artifact
+        if: github.event_name == 'push'
         uses: actions/upload-pages-artifact@v3
         with:
           path: _site
           retention-days: 1
 
   deploy:
+    if: github.event_name == 'push'
     needs: monitor
     runs-on: ubuntu-latest
 
@@ -242,31 +176,3 @@ jobs:
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4
-
-      - name: Verify published dashboard
-        env:
-          EXPECTED: ${{ needs.monitor.outputs.snapshot_time }}
-        shell: bash
-        run: |
-          for ATTEMPT in $(seq 1 10); do
-            echo "Verification attempt: $ATTEMPT / 10"
-
-            ACTUAL=$(curl -fsS \
-              --max-time 15 \
-              -H 'Cache-Control: no-cache' \
-              "https://status.jwiki.kr/data/dashboard.json?_t=$(date +%s%N)" \
-              | jq -r '.updated_at' || true)
-
-            echo "Expected: $EXPECTED"
-            echo "Published: $ACTUAL"
-
-            if [ "$ACTUAL" = "$EXPECTED" ]; then
-              echo "Published dashboard verified"
-              exit 0
-            fi
-
-            sleep 10
-          done
-
-          echo "::error::Published dashboard is stale"
-          exit 1

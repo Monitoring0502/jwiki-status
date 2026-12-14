@@ -83,7 +83,8 @@ async function loadJSON(path, fallback = null) {
         url.searchParams.set("_t", Date.now());
 
         const response = await fetch(url.toString(), {
-            cache: "no-store"
+            cache: "no-store",
+            signal: AbortSignal.timeout(15000)
         });
 
         if (!response.ok) {
@@ -1312,10 +1313,17 @@ async function refresh() {
 
     try {
         const data = await loadJSON(
-            "data/dashboard.json"
+            "https://raw.githubusercontent.com/Monitoring0502/jwiki-status/monitor-data/data/dashboard.json"
         );
+        let accepted = acceptDashboard(data);
 
-        if (!acceptDashboard(data)) {
+        // Pages is a last-known snapshot; never replace newer data with it.
+        if (!accepted || stale(statusData.updated_at)) {
+            const fallback = await loadJSON("data/dashboard.json");
+            accepted = acceptDashboard(fallback) || accepted;
+        }
+
+        if (!accepted) {
             console.warn(
                 "Dashboard update skipped: invalid or older snapshot"
             );
