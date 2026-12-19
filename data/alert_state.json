@@ -1,0 +1,18 @@
+{
+  "primary": {
+    "candidate": "up",
+    "count": 2,
+    "confirmed": "up"
+  },
+  "alternative": {
+    "candidate": "up",
+    "count": 2,
+    "confirmed": "up"
+  },
+  "last_measurement": "2026-12-19T14:55:26.292760+00:00",
+  "mode": "normal",
+  "announced_mode": "normal",
+  "candidate_mode": "normal",
+  "candidate_count": 2,
+  "regional_pending": {}
+}
